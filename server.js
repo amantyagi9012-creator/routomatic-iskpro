@@ -191,7 +191,9 @@ function serveStatic(req, res, urlPath) {
     setSecurityHeaders(res);
     res.writeHead(200, {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600'
+      'Cache-Control': ['.html', '.js', '.css'].includes(ext)
+        ? 'no-cache, must-revalidate'
+        : 'public, max-age=3600'
     });
     res.end(content);
   });
