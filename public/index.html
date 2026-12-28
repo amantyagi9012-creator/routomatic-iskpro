@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Routomatic ISKPRO — Employee Pick & Drop Route Planner for ISKPRO Private Limited with 5-Seater & 7-Seater Cab Optimization, Google Maps & Google Earth KML." />
+  <meta name="theme-color" content="#0f172a" />
+  <meta property="og:title" content="Routomatic ISKPRO — Employee Route Planner" />
+  <meta property="og:description" content="5-Seater & 7-Seater Pick & Drop Route Optimization for ISKPRO Private Limited." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <title>Routomatic ISKPRO — Employee Pick &amp; Drop Route Planner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Single Admin Login Screen -->
+  <div id="loginScreen" class="login-overlay">
+    <div class="login-bg-grid"></div>
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z"/><circle cx="12" cy="10" r="3"/></svg>
+        </div>
+        <div>
+          <h1>Routomatic ISKPRO</h1>
+          <p>ISKPRO Private Limited • Fleet &amp; Route Control</p>
+        </div>
+      </div>
+
+      <form id="loginForm" class="login-form">
+        <div class="form-group">
+          <label for="loginUsername">Admin Username</label>
+          <input type="text" id="loginUsername" value="admin" placeholder="Enter admin username" autocomplete="username" required />
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Admin Password</label>
+          <div class="input-with-btn">
+            <input type="password" id="loginPassword" placeholder="Enter admin password" autocomplete="current-password" required />
+            <button type="button" id="togglePwdBtn" class="btn btn-secondary btn-sm" title="Show/Hide Password">👁️</button>
+          </div>
+        </div>
+        <div id="loginError" class="error-banner hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full btn-lg">Sign In to Route Planner</button>
+      </form>
+
+      <div class="login-hint">
+        Single Admin Portal • Default: <code>admin</code> / <code>iskpro@2026</code>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Application Shell -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-icon small">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z"/><circle cx="12" cy="10" r="3"/></svg>
+        </div>
+        <div>
+          <div class="topbar-title">Routomatic ISKPRO</div>
+          <button type="button" id="hubQuickBtn" class="topbar-hub-pill" title="Click to edit Company Hub">
+            <span class="hub-dot"></span>
+            <span id="companyBadge">ISKPRO Private Limited</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <div class="mode-switch" role="group" aria-label="Trip Mode">
+          <button type="button" id="modePickupBtn" class="mode-btn active" data-mode="pickup">
+            🌅 Morning Pick-Up
+          </button>
+          <button type="button" id="modeDropoffBtn" class="mode-btn" data-mode="dropoff">
+            🌆 Evening Drop-Off
+          </button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button type="button" id="exportKmlBtn" class="btn btn-earth" title="Download KML for Google Earth">
+          🌍 Google Earth (.kml)
+        </button>
+        <a href="https://earth.google.com/web/" target="_blank" rel="noopener" class="btn btn-ghost" title="Open Google Earth Web">
+          🛰️ Earth Web
+        </a>
+        <button type="button" id="printPlanBtn" class="btn btn-ghost" title="Print Driver Route Sheet">
+          🖨️ Print
+        </button>
+        <button type="button" id="openSettingsBtn" class="btn btn-ghost" title="Company Hub & Admin Settings">
+          ⚙️ Settings
+        </button>
+        <button type="button" id="logoutBtn" class="btn btn-outline-danger">Logout</button>
+      </div>
+    </header>
+
+    <!-- Workspace Grid -->
+    <div class="workspace">
+      <!-- Left Control Panel -->
+      <aside class="sidebar">
+        <div class="sidebar-tabs">
+          <button type="button" class="tab-btn active" data-tab="employeesTab">
+            👥 Employees <span class="tab-pill" id="empCountBadge">0</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="routesTab">
+            🚐 Route Plan <span class="tab-pill" id="cabCountBadge">0</span>
+          </button>
+        </div>
+
+        <!-- Tab 1: Employees -->
+        <div id="employeesTab" class="tab-panel active">
+          <div class="toolbar-row">
+            <button type="button" id="openAddEmpBtn" class="btn btn-primary">
+              + Add Employee
+            </button>
+            <button type="button" id="loadSampleBtn" class="btn btn-secondary btn-sm" title="Load sample employees near ISKPRO">
+              ⚡ Sample Data
+            </button>
+          </div>
+
+          <div class="search-box-wrap">
+            <span class="search-ico">🔍</span>
+            <input type="text" id="empFilterInput" class="search-box" placeholder="Search by name, ID, or address..." />
+          </div>
+
+          <div id="employeeList" class="employee-list"></div>
+        </div>
+
+        <!-- Tab 2: Route Generator & Plans -->
+        <div id="routesTab" class="tab-panel">
+          <div class="panel-card">
+            <div class="panel-header">
+              <h2>Fleet Allocation</h2>
+              <span class="hint-text">5-Seater &amp; 7-Seater</span>
+            </div>
+            <div class="stack-form">
+              <div class="strategy-grid" id="strategyGrid">
+                <button type="button" class="strategy-card active" data-strategy="auto">
+                  <div class="st-title">✨ Auto-Mix</div>
+                  <div class="st-sub">Best 5 &amp; 7-seater fit</div>
+                </button>
+                <button type="button" class="strategy-card" data-strategy="prefer7">
+                  <div class="st-title">🚐 7-Seater First</div>
+                  <div class="st-sub">Maximize van usage</div>
+                </button>
+                <button type="button" class="strategy-card" data-strategy="prefer5">
+                  <div class="st-title">🚕 5-Seater First</div>
+                  <div class="st-sub">Compact cab fleet</div>
+                </button>
+                <button type="button" class="strategy-card" data-strategy="custom">
+                  <div class="st-title">🎛️ Custom</div>
+                  <div class="st-sub">Set exact cab count</div>
+                </button>
+              </div>
+              <input type="hidden" id="fleetStrategy" value="auto" />
+
+              <div id="customFleetRow" class="form-row-2 hidden">
+                <div class="form-group">
+                  <label for="custom5Count">5-Seater Cabs</label>
+                  <input type="number" id="custom5Count" min="0" max="50" value="1" />
+                </div>
+                <div class="form-group">
+                  <label for="custom7Count">7-Seater Vans</label>
+                  <input type="number" id="custom7Count" min="0" max="50" value="1" />
+                </div>
+              </div>
+
+              <button type="button" id="generateRoutesBtn" class="btn btn-primary btn-full btn-lg">
+                ⚡ Generate Pick &amp; Drop Route Plan
+              </button>
+            </div>
+          </div>
+
+          <div id="routeSummaryBar" class="summary-bar hidden"></div>
+          <div id="routeCardsContainer" class="route-cards-list">
+            <div class="empty-state">
+              <div class="empty-icon">🗺️</div>
+              <p>Click <strong>Generate Pick &amp; Drop Route Plan</strong> to automatically group employees into 5-seater and 7-seater cabs.</p>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Map Viewport -->
+      <main class="map-area">
+        <div id="map"></div>
+
+        <!-- Floating Hub HUD -->
+        <div class="map-hub-hud">
+          <div class="hud-badge">HQ</div>
+          <div class="hud-info">
+            <div class="hud-title" id="hudCompanyName">ISKPRO Private Limited</div>
+            <div class="hud-sub" id="hudCompanyAddr">Sector 62, Noida</div>
+          </div>
+          <button type="button" id="centerMapBtn" class="btn btn-secondary btn-sm" title="Fit all pins on map">🎯 Fit</button>
+        </div>
+
+        <!-- Floating Pick Banner -->
+        <div id="mapPickBanner" class="map-pick-banner hidden">
+          <span>📍 Click anywhere on the map to set coordinates</span>
+          <button type="button" id="cancelMapPickBtn" class="btn btn-sm btn-secondary">Cancel</button>
+        </div>
+
+        <!-- Floating Route Legend -->
+        <div id="mapLegend" class="map-legend hidden"></div>
+
+        <!-- Map Layer Switcher -->
+        <div class="map-layer-bar">
+          <button type="button" class="layer-btn active" data-layer="googleHybrid">🛰️ Google Earth</button>
+          <button type="button" class="layer-btn" data-layer="googleStreets">🗺️ Google Maps</button>
+          <button type="button" class="layer-btn" data-layer="osm">🌐 Street Map</button>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Add / Edit Employee Modal -->
+  <div id="employeeModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="empFormTitle">Add Employee Address</h2>
+        <button type="button" id="closeEmpModalBtn" class="btn-icon">✕</button>
+      </div>
+      <form id="employeeForm" class="stack-form">
+        <input type="hidden" id="empEditId" />
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="empName">Employee Name *</label>
+            <input type="text" id="empName" placeholder="e.g. Rahul Sharma" required />
+          </div>
+          <div class="form-group">
+            <label for="empCode">Emp ID / Phone</label>
+            <input type="text" id="empCode" placeholder="e.g. ISK-104 / 98..." />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="empAddress">Home Address / Sector *</label>
+          <div class="input-with-btn">
+            <input type="text" id="empAddress" placeholder="Search address or paste Google Maps link" required />
+            <button type="button" id="searchEmpAddrBtn" class="btn btn-secondary btn-sm">Find</button>
+          </div>
+          <div id="addrSearchResults" class="search-dropdown hidden"></div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="empLat">Latitude *</label>
+            <input type="number" step="any" id="empLat" placeholder="28.6279" required />
+          </div>
+          <div class="form-group">
+            <label for="empLng">Longitude *</label>
+            <input type="number" step="any" id="empLng" placeholder="77.3649" required />
+          </div>
+        </div>
+
+        <div class="map-pick-bar">
+          <button type="button" id="pickEmpOnMapBtn" class="btn btn-ghost btn-sm">
+            📍 Click on Map to Pin Location
+          </button>
+          <span class="hint-text">or paste Google Maps URL above</span>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="empTripType">Service Needed</label>
+            <select id="empTripType">
+              <option value="both">Pick-Up &amp; Drop-Off</option>
+              <option value="pickup">Pick-Up Only</option>
+              <option value="dropoff">Drop-Off Only</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="empNotes">Landmark / Notes</label>
+            <input type="text" id="empNotes" placeholder="Near Metro Gate 2" />
+          </div>
+        </div>
+
+        <div class="form-actions end">
+          <button type="button" id="cancelEmpEditBtn" class="btn btn-ghost">Cancel</button>
+          <button type="submit" id="saveEmpBtn" class="btn btn-primary">Save Employee</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Company Hub &amp; Admin Settings</h2>
+        <button type="button" id="closeSettingsBtn" class="btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <section class="settings-section">
+          <h3>🏢 Company Location (Origin / Destination Hub)</h3>
+          <form id="companyForm" class="stack-form">
+            <div class="form-group">
+              <label for="compName">Company Name</label>
+              <input type="text" id="compName" required />
+            </div>
+            <div class="form-group">
+              <label for="compAddress">Office Address</label>
+              <div class="input-with-btn">
+                <input type="text" id="compAddress" placeholder="Search address or paste Google Maps URL" required />
+                <button type="button" id="searchCompAddrBtn" class="btn btn-secondary btn-sm">Find</button>
+              </div>
+              <div id="compSearchResults" class="search-dropdown hidden"></div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="compLat">Latitude</label>
+                <input type="number" step="any" id="compLat" required />
+              </div>
+              <div class="form-group">
+                <label for="compLng">Longitude</label>
+                <input type="number" step="any" id="compLng" required />
+              </div>
+            </div>
+            <div class="form-actions">
+              <button type="button" id="pickCompOnMapBtn" class="btn btn-ghost btn-sm">📍 Pick Company Hub on Map</button>
+              <button type="submit" class="btn btn-primary btn-sm">Save Company Location</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="settings-section">
+          <h3>🗺️ Google Maps Integration (Optional API Key)</h3>
+          <form id="apiSettingsForm" class="stack-form">
+            <div class="form-group">
+              <label for="googleApiKey">Google Maps Geocoding API Key (Optional)</label>
+              <input type="password" id="googleApiKey" placeholder="Leave blank to use built-in free geocoding + Google Maps links" />
+              <span class="hint-text">Google Maps viewing, multi-stop route links, and Google Earth KML export work without an API key.</span>
+            </div>
+            <button type="submit" class="btn btn-secondary btn-sm">Save API Settings</button>
+          </form>
+        </section>
+
+        <section class="settings-section">
+          <h3>🔐 Change Admin Password</h3>
+          <form id="passwordForm" class="stack-form">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="currentPwd">Current Password</label>
+                <input type="password" id="currentPwd" required />
+              </div>
+              <div class="form-group">
+                <label for="newPwd">New Password</label>
+                <input type="password" id="newPwd" required minlength="4" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-secondary btn-sm">Update Admin Password</button>
+          </form>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
