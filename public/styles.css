@@ -696,33 +696,143 @@ input:focus, select:focus {
   border-color: rgba(239, 68, 68, 0.5);
 }
 
-/* Route Summary & Cards */
+/* Combined Pick & Drop Report Summary */
+.combined-report-box {
+  background: linear-gradient(145deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.95));
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.report-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.live-trip-pill {
+  font-size: 0.7rem;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
 .summary-bar {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
 }
 
 .summary-stat {
-  background: var(--surface-2);
+  background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 8px;
+  border-radius: 9px;
+  padding: 8px;
   text-align: center;
 }
 
 .summary-stat .val {
-  font-size: 1.05rem;
+  font-size: 1rem;
   font-weight: 800;
   color: #34d399;
 }
 
+.summary-stat .subval {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
 .summary-stat .lbl {
-  font-size: 0.66rem;
+  font-size: 0.65rem;
   color: var(--text-muted);
   text-transform: uppercase;
   margin-top: 2px;
   letter-spacing: 0.04em;
+}
+
+.trip-launch-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn-pickup-start {
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+}
+.btn-pickup-start:hover {
+  filter: brightness(1.1);
+}
+.btn-pickup-start.active-trip {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.btn-dropoff-start {
+  background: linear-gradient(135deg, #8b5cf6, #6d28d9);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(109, 40, 217, 0.28);
+}
+.btn-dropoff-start:hover {
+  filter: brightness(1.1);
+}
+.btn-dropoff-start.active-trip {
+  outline: 2px solid #ddd6fe;
+  outline-offset: 2px;
+}
+
+.report-subtabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  background: var(--bg);
+  padding: 4px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+}
+
+.subtab-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  padding: 6px 6px;
+  border-radius: 6px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+.subtab-btn.active {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.report-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #93c5fd;
+}
+.report-section-header.dropoff {
+  background: rgba(139, 92, 246, 0.12);
+  border-color: rgba(139, 92, 246, 0.28);
+  color: #ddd6fe;
 }
 
 .route-cards-list {
