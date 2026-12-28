@@ -244,10 +244,17 @@
     );
 
     tileLayers = {
-      googleTraffic: L.tileLayer('https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}', {
-        maxZoom: 20,
-        attribution: 'Google Maps Live Traffic'
-      }),
+      googleTraffic: L.layerGroup([
+        L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+          maxZoom: 20,
+          attribution: 'Google Maps'
+        }),
+        L.tileLayer('https://mt1.google.com/vt?lyrs=h@159000000,traffic|seconds_into_week:-1&style=3&x={x}&y={y}&z={z}', {
+          maxZoom: 20,
+          opacity: 0.9,
+          attribution: 'Google Live Traffic'
+        })
+      ]),
       googleStreets: L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
         maxZoom: 20,
         attribution: 'Google Maps'
@@ -918,30 +925,35 @@
       )
     ].join('');
 
-    const workbookXml = `<?xml version="1.0"?>
+    const workbookXml = `<?xml version="1.0" encoding="UTF-8"?>
 <?mso-application progid="Excel.Sheet"?>
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+ xmlns:o="urn:schemas-microsoft-com:office:office"
+ xmlns:x="urn:schemas-microsoft-com:office:excel"
  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
  <Styles>
   <Style ss:ID="Title"><Font ss:Bold="1" ss:Size="13" ss:Color="#1E3A8A"/></Style>
   <Style ss:ID="Header"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#1E293B" ss:Pattern="Solid"/></Style>
  </Styles>
- <Worksheet ss:Name="Summary &amp; Stock"><Table>${summaryRows}</Table></Worksheet>
+ <Worksheet ss:Name="Summary and Stock"><Table>${summaryRows}</Table></Worksheet>
  <Worksheet ss:Name="Evening Pick-Up"><Table>${buildRouteSheetRows(pickup, 'Evening Pick-Up (To Office)')}</Table></Worksheet>
  <Worksheet ss:Name="Morning Drop-Off"><Table>${buildRouteSheetRows(dropoff, 'Morning Drop-Off (From Office)')}</Table></Worksheet>
  <Worksheet ss:Name="Employee Directory"><Table>${empRows}</Table></Worksheet>
 </Workbook>`;
 
     const blob = new Blob([workbookXml], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `routomatic-iskpro-night-shift-report.xls`;
+    a.href = url;
+    a.download = 'routomatic-iskpro-night-shift-report.xls';
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(a.href);
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast('Downloaded Multi-Sheet Excel Report (.xls)!');
   });
 
-  // --- Print Combined Driver Route Sheet ---
+  // --- Print Combined Driver Route Sheet (In-Page Print, No Popup Blocker) ---
   $('printPlanBtn').addEventListener('click', () => {
     const { pickup, dropoff, stock } = state.generatedPlan;
     if (!pickup.length && !dropoff.length) {
@@ -973,23 +985,18 @@
     const dropoffKm = dropoff.reduce((s, r) => s + r.distanceKm, 0);
     const totalStops = pickup.reduce((s, r) => s + r.stops.length, 0) + dropoff.reduce((s, r) => s + r.stops.length, 0);
 
-    const w = window.open('', '_blank', 'width=940,height=740');
-    w.document.write(`
-      <html><head><title>Routomatic ISKPRO - Night Shift Report</title></head>
-      <body style="font-family:Arial,sans-serif;padding:24px;color:#0f172a;">
-        <h1 style="margin:0;">Routomatic ISKPRO — Night Shift Pick &amp; Drop Report</h1>
-        <p style="color:#475569;margin:4px 0 14px 0;">${escapeHtml(state.company.name)} | Generated ${new Date().toLocaleString()}</p>
-        <div style="display:flex;gap:14px;background:#f1f5f9;padding:12px;border-radius:8px;margin-bottom:16px;">
-          <div><strong>Combined KM:</strong> ${(pickupKm + dropoffKm).toFixed(1)} km</div>
-          <div><strong>Total Employee Stops:</strong> ${totalStops}</div>
-          <div><strong>Employee Stock:</strong> ${stock.activeEmployees} Active / ${stock.totalEmployees} Total</div>
-        </div>
-        ${renderSection('Evening Pick-Up Routes (To Office)', pickup, 'pickup')}
-        ${renderSection('Morning Drop-Off Routes (From Office)', dropoff, 'dropoff')}
-        <script>window.print();</script>
-      </body></html>
-    `);
-    w.document.close();
+    $('printArea').innerHTML = `
+      <h1 style="margin:0;">Routomatic ISKPRO — Night Shift Pick &amp; Drop Report</h1>
+      <p style="color:#475569;margin:4px 0 14px 0;">${escapeHtml(state.company.name)} | Generated ${new Date().toLocaleString()}</p>
+      <div style="display:flex;gap:14px;background:#f1f5f9;padding:12px;border-radius:8px;margin-bottom:16px;">
+        <div><strong>Combined KM:</strong> ${(pickupKm + dropoffKm).toFixed(1)} km</div>
+        <div><strong>Total Employee Stops:</strong> ${totalStops}</div>
+        <div><strong>Employee Stock:</strong> ${stock.activeEmployees} Active / ${stock.totalEmployees} Total</div>
+      </div>
+      ${renderSection('Evening Pick-Up Routes (To Office)', pickup, 'pickup')}
+      ${renderSection('Morning Drop-Off Routes (From Office)', dropoff, 'dropoff')}
+    `;
+    window.print();
   });
 
   // --- Rendering ---
