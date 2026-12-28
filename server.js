@@ -1,4 +1,5 @@
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -126,6 +127,39 @@ function readBody(req) {
     });
     req.on('error', reject);
   });
+}
+
+function fetchJsonUrl(targetUrl) {
+  return new Promise((resolve, reject) => {
+    const client = targetUrl.startsWith('https') ? https : http;
+    const req = client.get(targetUrl, { headers: { 'User-Agent': 'Routomatic-ISKPRO/1.0' } }, (resp) => {
+      let body = '';
+      resp.on('data', (chunk) => (body += chunk));
+      resp.on('end', () => {
+        try {
+          resolve(JSON.parse(body));
+        } catch (e) {
+          reject(new Error('Invalid upstream JSON'));
+        }
+      });
+    });
+    req.on('error', reject);
+    req.setTimeout(8000, () => {
+      req.destroy(new Error('Upstream timeout'));
+    });
+  });
+}
+
+function getTrafficMultiplierByHour() {
+  // IST-friendly or local server hour heuristic when no Google API key is set
+  const hr = new Date().getHours();
+  if ((hr >= 8 && hr <= 11) || (hr >= 17 && hr <= 21)) {
+    return { factor: 1.32, level: 'Moderate-Heavy' };
+  }
+  if (hr >= 22 || hr <= 6) {
+    return { factor: 1.05, level: 'Light (Night)' };
+  }
+  return { factor: 1.18, level: 'Moderate' };
 }
 
 const MIME_TYPES = {
@@ -315,6 +349,92 @@ const server = http.createServer(async (req, res) => {
         store.employees = store.employees.filter((e) => e.id !== id);
         saveStore(store);
         return sendJson(res, 200, { ok: true });
+      }
+
+      if (req.method === 'POST' && urlPath === '/api/live-eta') {
+        const body = await readBody(req);
+        const points = Array.isArray(body.points) ? body.points : [];
+        if (points.length < 2) {
+          return sendJson(res, 400, { ok: false, error: 'At least 2 points required' });
+        }
+        const store = loadStore();
+        const apiKey = store.settings.googleMapsApiKey;
+
+        // 1. Try Google Maps Directions API with live traffic if API key is configured
+        if (apiKey) {
+          try {
+            const origin = `${points[0].lat},${points[0].lng}`;
+            const dest = `${points[points.length - 1].lat},${points[points.length - 1].lng}`;
+            const waypoints = points
+              .slice(1, -1)
+              .map((p) => `${p.lat},${p.lng}`)
+              .join('|');
+            let gUrl = `https://maps.googleapis.com/maps/api/directions/json?origin=${origin}&destination=${dest}&departure_time=now&traffic_model=best_guess&key=${encodeURIComponent(apiKey)}`;
+            if (waypoints) gUrl += `&waypoints=${encodeURIComponent(waypoints)}`;
+            const gData = await fetchJsonUrl(gUrl);
+            if (gData.status === 'OK' && gData.routes && gData.routes[0]) {
+              const legs = gData.routes[0].legs || [];
+              let totalMeters = 0;
+              let totalTrafficSec = 0;
+              let totalBaseSec = 0;
+              const legEtas = legs.map((leg) => {
+                const distM = leg.distance ? leg.distance.value : 0;
+                const baseS = leg.duration ? leg.duration.value : 0;
+                const trafS = leg.duration_in_traffic ? leg.duration_in_traffic.value : baseS;
+                totalMeters += distM;
+                totalBaseSec += baseS;
+                totalTrafficSec += trafS;
+                return { distanceKm: Number((distM / 1000).toFixed(2)), durationMin: Math.max(1, Math.round(trafS / 60)) };
+              });
+              const ratio = totalBaseSec > 0 ? totalTrafficSec / totalBaseSec : 1;
+              const trafficLevel = ratio > 1.3 ? 'Heavy' : ratio > 1.12 ? 'Moderate' : 'Light';
+              return sendJson(res, 200, {
+                ok: true,
+                source: 'google-maps-live',
+                distanceKm: Number((totalMeters / 1000).toFixed(1)),
+                durationMin: Math.max(1, Math.round(totalTrafficSec / 60)),
+                trafficLevel,
+                legEtas,
+                geometry: null
+              });
+            }
+          } catch {
+            // Fall through to OSRM road routing
+          }
+        }
+
+        // 2. Fallback: OSRM real road routing + live time-of-day traffic factor
+        try {
+          const coordsStr = points.map((p) => `${p.lng},${p.lat}`).join(';');
+          const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${coordsStr}?overview=full&geometries=geojson`;
+          const oData = await fetchJsonUrl(osrmUrl);
+          if (oData.code === 'Ok' && oData.routes && oData.routes[0]) {
+            const route = oData.routes[0];
+            const traf = getTrafficMultiplierByHour();
+            const distKm = Number((route.distance / 1000).toFixed(1));
+            const legs = (route.legs || []).map((l) => ({
+              distanceKm: Number((l.distance / 1000).toFixed(2)),
+              durationMin: Math.max(1, Math.round((l.duration * traf.factor) / 60))
+            }));
+            const durationMin = legs.reduce((s, l) => s + l.durationMin, 0);
+            const geometry = route.geometry && route.geometry.coordinates
+              ? route.geometry.coordinates.map(([lng, lat]) => [lat, lng])
+              : null;
+            return sendJson(res, 200, {
+              ok: true,
+              source: 'road-live-estimate',
+              distanceKm: distKm,
+              durationMin,
+              trafficLevel: traf.level,
+              legEtas: legs,
+              geometry
+            });
+          }
+        } catch {
+          // Fall through to basic response
+        }
+
+        return sendJson(res, 200, { ok: true, source: 'fallback', geometry: null });
       }
 
       if (req.method === 'POST' && urlPath === '/api/plans') {
