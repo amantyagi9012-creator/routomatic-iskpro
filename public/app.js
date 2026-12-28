@@ -267,22 +267,22 @@
 
   $('startPickupBtn').addEventListener('click', () => {
     if (!state.generatedPlan.pickup.length) {
-      return showToast('No Pick-Up routes available. Generate route plan first.');
+      return showToast('No Evening Pick-Up routes available. Generate route plan first.');
     }
     state.reportView = 'pickup';
     syncReportSubtabs();
     switchActiveTripMode('pickup', true);
-    showToast('Morning Pick-Up Started! Map & cabs switched to Pick-Up mode.');
+    showToast('Evening Pick-Up Started! Map & cabs switched to Evening Pick-Up.');
   });
 
   $('startDropoffBtn').addEventListener('click', () => {
     if (!state.generatedPlan.dropoff.length) {
-      return showToast('No Drop-Off routes available. Generate route plan first.');
+      return showToast('No Morning Drop-Off routes available. Generate route plan first.');
     }
     state.reportView = 'dropoff';
     syncReportSubtabs();
     switchActiveTripMode('dropoff', true);
-    showToast('Evening Drop-Off Started! Map & cabs switched to Drop-Off mode.');
+    showToast('Morning Drop-Off Started! Map & cabs switched to Morning Drop-Off.');
   });
 
   function syncReportSubtabs() {
@@ -792,10 +792,10 @@
       foldersXml = buildKmlFolder(singleCab, hub, stylesMap);
     } else {
       if (pickup.length) {
-        foldersXml += `<Folder><name>Morning Pick-Up Routes</name>${pickup.map((r) => buildKmlFolder(r, hub, stylesMap)).join('')}</Folder>`;
+        foldersXml += `<Folder><name>Evening Pick-Up Routes</name>${pickup.map((r) => buildKmlFolder(r, hub, stylesMap)).join('')}</Folder>`;
       }
       if (dropoff.length) {
-        foldersXml += `<Folder><name>Evening Drop-Off Routes</name>${dropoff.map((r) => buildKmlFolder(r, hub, stylesMap)).join('')}</Folder>`;
+        foldersXml += `<Folder><name>Morning Drop-Off Routes</name>${dropoff.map((r) => buildKmlFolder(r, hub, stylesMap)).join('')}</Folder>`;
       }
     }
 
@@ -870,8 +870,8 @@
           <div><strong>Total Employee Stops:</strong> ${totalStops}</div>
           <div><strong>Employee Stock:</strong> ${stock.activeEmployees} Active / ${stock.totalEmployees} Total</div>
         </div>
-        ${renderSection('Morning Pick-Up Routes', pickup, 'pickup')}
-        ${renderSection('Evening Drop-Off Routes', dropoff, 'dropoff')}
+        ${renderSection('Evening Pick-Up Routes (To Office)', pickup, 'pickup')}
+        ${renderSection('Morning Drop-Off Routes (From Office)', dropoff, 'dropoff')}
         <script>window.print();</script>
       </body></html>
     `);
@@ -1045,15 +1045,15 @@
 
     const statusBadge =
       state.activeTripStatus === 'pickup'
-        ? '<span class="live-trip-pill">🟢 Pick-Up Active</span>'
+        ? '<span class="live-trip-pill">🟢 Evening Pick-Up Active</span>'
         : state.activeTripStatus === 'dropoff'
-        ? '<span class="live-trip-pill">🟣 Drop-Off Active</span>'
-        : '<span class="hint-text">Ready to Launch</span>';
+        ? '<span class="live-trip-pill">🟣 Morning Drop-Off Active</span>'
+        : '<span class="hint-text">Night Shift Ready</span>';
 
     summaryBar.classList.remove('hidden');
     summaryBar.innerHTML = `
       <div class="report-head-row">
-        <span>📊 Combined Pick &amp; Drop Report</span>
+        <span>🌙 Night Shift Pick &amp; Drop Report</span>
         ${statusBadge}
       </div>
       <div class="summary-bar">
@@ -1109,7 +1109,7 @@
     if ((state.reportView === 'both' || state.reportView === 'pickup') && pickup.length) {
       const hdr = document.createElement('div');
       hdr.className = 'report-section-header';
-      hdr.innerHTML = `<span>🌅 Morning Pick-Up (${pickup.length} Cabs)</span><span>${pickupStops} Stops • ${pickupKm.toFixed(1)} km</span>`;
+      hdr.innerHTML = `<span>🌆 Evening Pick-Up (${pickup.length} Cabs)</span><span>${pickupStops} Stops • ${pickupKm.toFixed(1)} km</span>`;
       container.appendChild(hdr);
       pickup.forEach((r) => container.appendChild(createCabCardElement(r)));
     }
@@ -1117,7 +1117,7 @@
     if ((state.reportView === 'both' || state.reportView === 'dropoff') && dropoff.length) {
       const hdr = document.createElement('div');
       hdr.className = 'report-section-header dropoff';
-      hdr.innerHTML = `<span>🌆 Evening Drop-Off (${dropoff.length} Cabs)</span><span>${dropoffStops} Stops • ${dropoffKm.toFixed(1)} km</span>`;
+      hdr.innerHTML = `<span>🌅 Morning Drop-Off (${dropoff.length} Cabs)</span><span>${dropoffStops} Stops • ${dropoffKm.toFixed(1)} km</span>`;
       container.appendChild(hdr);
       dropoff.forEach((r) => container.appendChild(createCabCardElement(r)));
     }
