@@ -73,10 +73,10 @@
       <div class="topbar-center">
         <div class="mode-switch" role="group" aria-label="Trip Mode">
           <button type="button" id="modePickupBtn" class="mode-btn active" data-mode="pickup">
-            🌅 Morning Pick-Up
+            🌆 Evening Pick-Up
           </button>
           <button type="button" id="modeDropoffBtn" class="mode-btn" data-mode="dropoff">
-            🌆 Evening Drop-Off
+            🌅 Morning Drop-Off
           </button>
         </div>
       </div>
@@ -178,21 +178,21 @@
           <div id="routeSummaryBar" class="combined-report-box hidden"></div>
           <div id="tripLaunchBar" class="trip-launch-bar hidden">
             <button type="button" id="startPickupBtn" class="btn btn-pickup-start">
-              ▶ Start Pick-Up
+              ▶ Start Evening Pick-Up
             </button>
             <button type="button" id="startDropoffBtn" class="btn btn-dropoff-start">
-              ▶ Start Drop-Off
+              ▶ Start Morning Drop-Off
             </button>
           </div>
           <div id="reportSectionTabs" class="report-subtabs hidden">
             <button type="button" class="subtab-btn active" data-view="both">📊 Both Reports</button>
-            <button type="button" class="subtab-btn" data-view="pickup">🌅 Pick-Up (<span id="pickupCabCount">0</span>)</button>
-            <button type="button" class="subtab-btn" data-view="dropoff">🌆 Drop-Off (<span id="dropoffCabCount">0</span>)</button>
+            <button type="button" class="subtab-btn" data-view="pickup">🌆 Eve Pick-Up (<span id="pickupCabCount">0</span>)</button>
+            <button type="button" class="subtab-btn" data-view="dropoff">🌅 Morn Drop-Off (<span id="dropoffCabCount">0</span>)</button>
           </div>
           <div id="routeCardsContainer" class="route-cards-list">
             <div class="empty-state">
               <div class="empty-icon">🗺️</div>
-              <p>Click <strong>Generate Pick &amp; Drop Route Plan</strong> to generate both Morning Pick-Up &amp; Evening Drop-Off reports with total KM, total stops, and employee stock.</p>
+              <p>Click <strong>Generate Pick &amp; Drop Route Plan</strong> to generate Night Shift Evening Pick-Up &amp; Morning Drop-Off reports with total KM, total stops, and employee stock.</p>
             </div>
           </div>
         </div>
