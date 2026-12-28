@@ -18,9 +18,15 @@
       defaultMode: 'pickup'
     },
     employees: [],
-    tripMode: 'pickup', // 'pickup' | 'dropoff'
-    generatedRoutes: [],
-    mapPickTarget: null // 'employee' | 'company' | null
+    tripMode: 'pickup', // active map/trip mode: 'pickup' | 'dropoff'
+    reportView: 'both', // 'both' | 'pickup' | 'dropoff'
+    activeTripStatus: null, // null | 'pickup' | 'dropoff'
+    generatedPlan: {
+      pickup: [],
+      dropoff: [],
+      stock: null
+    },
+    mapPickTarget: null
   };
 
   let map = null;
@@ -247,16 +253,55 @@
     $('modeDropoffBtn').classList.toggle('active', state.tripMode === 'dropoff');
   }
 
-  $('modePickupBtn').addEventListener('click', () => {
-    state.tripMode = 'pickup';
+  function switchActiveTripMode(mode, started = false) {
+    state.tripMode = mode;
+    if (started) state.activeTripStatus = mode;
     syncModeButtons();
-    if (state.generatedRoutes.length) generateRoutePlan();
+    renderRoutes();
+    renderMap();
+    fitMapToAll();
+  }
+
+  $('modePickupBtn').addEventListener('click', () => switchActiveTripMode('pickup', false));
+  $('modeDropoffBtn').addEventListener('click', () => switchActiveTripMode('dropoff', false));
+
+  $('startPickupBtn').addEventListener('click', () => {
+    if (!state.generatedPlan.pickup.length) {
+      return showToast('No Pick-Up routes available. Generate route plan first.');
+    }
+    state.reportView = 'pickup';
+    syncReportSubtabs();
+    switchActiveTripMode('pickup', true);
+    showToast('Morning Pick-Up Started! Map & cabs switched to Pick-Up mode.');
   });
 
-  $('modeDropoffBtn').addEventListener('click', () => {
-    state.tripMode = 'dropoff';
-    syncModeButtons();
-    if (state.generatedRoutes.length) generateRoutePlan();
+  $('startDropoffBtn').addEventListener('click', () => {
+    if (!state.generatedPlan.dropoff.length) {
+      return showToast('No Drop-Off routes available. Generate route plan first.');
+    }
+    state.reportView = 'dropoff';
+    syncReportSubtabs();
+    switchActiveTripMode('dropoff', true);
+    showToast('Evening Drop-Off Started! Map & cabs switched to Drop-Off mode.');
+  });
+
+  function syncReportSubtabs() {
+    document.querySelectorAll('.subtab-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.view === state.reportView);
+    });
+  }
+
+  document.querySelectorAll('.subtab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.reportView = btn.dataset.view;
+      syncReportSubtabs();
+      if (state.reportView === 'pickup' || state.reportView === 'dropoff') {
+        state.tripMode = state.reportView;
+        syncModeButtons();
+        renderMap();
+      }
+      renderRoutes();
+    });
   });
 
   // --- Fleet Strategy Cards ---
@@ -435,7 +480,6 @@
 
   $('empFilterInput').addEventListener('input', renderEmployeeList);
 
-  // Sample data loader
   $('loadSampleBtn').addEventListener('click', async () => {
     const baseLat = state.company.lat;
     const baseLng = state.company.lng;
@@ -589,25 +633,12 @@
     return url;
   }
 
-  function generateRoutePlan() {
-    const eligible = state.employees.filter((e) => {
-      if (!e.active) return false;
-      if (state.tripMode === 'pickup') return e.tripType === 'both' || e.tripType === 'pickup';
-      return e.tripType === 'both' || e.tripType === 'dropoff';
-    });
-
-    if (!eligible.length) {
-      state.generatedRoutes = [];
-      renderRoutes();
-      renderMap();
-      return showToast('No active employees for this trip mode');
-    }
-
-    const strategy = $('fleetStrategy').value;
+  function buildRoutesForMode(eligible, mode, strategy) {
+    if (!eligible.length) return [];
     const capacities = allocateCapacities(eligible.length, strategy);
     const totalCap = capacities.reduce((a, b) => a + b, 0);
     if (totalCap < eligible.length) {
-      showToast(`Warning: Custom fleet (${totalCap} seats) is smaller than ${eligible.length} employees`);
+      showToast(`Warning: Custom fleet (${totalCap} seats) is smaller than ${eligible.length} ${mode} employees`);
     }
 
     const hub = state.company;
@@ -623,30 +654,62 @@
       if (cursor >= sorted.length) return;
       const chunk = sorted.slice(cursor, cursor + cap);
       cursor += cap;
-      const ordered = optimizeStopOrder(chunk, hub, state.tripMode);
-      const distanceKm = calcRouteDistance(ordered, hub, state.tripMode);
+      const ordered = optimizeStopOrder(chunk, hub, mode);
+      const distanceKm = calcRouteDistance(ordered, hub, mode);
       const estMins = Math.round((distanceKm / 28) * 60) + ordered.length * 2;
       routes.push({
+        mode,
         cabNumber: idx + 1,
         capacity: cap,
         color: ROUTE_COLORS[idx % ROUTE_COLORS.length],
         stops: ordered,
+        totalStopsWithHub: ordered.length + 1,
         distanceKm: Number(distanceKm.toFixed(1)),
         estMins,
-        googleMapsUrl: buildGoogleMapsDirUrl(ordered, hub, state.tripMode)
+        googleMapsUrl: buildGoogleMapsDirUrl(ordered, hub, mode)
       });
     });
+    return routes;
+  }
 
-    state.generatedRoutes = routes;
+  function generateRoutePlan() {
+    const activeEmps = state.employees.filter((e) => e.active);
+    if (!activeEmps.length) {
+      state.generatedPlan = { pickup: [], dropoff: [], stock: null };
+      renderRoutes();
+      renderMap();
+      return showToast('No active employees found. Add or enable employees first.');
+    }
+
+    const pickupEligible = activeEmps.filter((e) => e.tripType === 'both' || e.tripType === 'pickup');
+    const dropoffEligible = activeEmps.filter((e) => e.tripType === 'both' || e.tripType === 'dropoff');
+    const strategy = $('fleetStrategy').value;
+
+    const pickupRoutes = buildRoutesForMode(pickupEligible, 'pickup', strategy);
+    const dropoffRoutes = buildRoutesForMode(dropoffEligible, 'dropoff', strategy);
+
+    state.generatedPlan = {
+      pickup: pickupRoutes,
+      dropoff: dropoffRoutes,
+      stock: {
+        totalEmployees: state.employees.length,
+        activeEmployees: activeEmps.length,
+        inactiveEmployees: state.employees.length - activeEmps.length,
+        pickupStaff: pickupEligible.length,
+        dropoffStaff: dropoffEligible.length
+      }
+    };
+    state.activeTripStatus = null;
+
     renderRoutes();
     renderMap();
     fitMapToAll();
-    showToast(`Generated ${routes.length} cab route(s) for ${state.tripMode === 'pickup' ? 'Pick-Up' : 'Drop-Off'}`);
+    showToast(`Generated Pick-Up (${pickupRoutes.length} cabs) & Drop-Off (${dropoffRoutes.length} cabs) report!`);
   }
 
   $('generateRoutesBtn').addEventListener('click', generateRoutePlan);
 
-  // --- Google Earth KML Export ---
+  // --- Google Earth KML Export (Combined or Single Cab) ---
   function escapeXml(str) {
     return String(str || '')
       .replace(/&/g, '&amp;')
@@ -660,28 +723,13 @@
     return `ff${clean.slice(4, 6)}${clean.slice(2, 4)}${clean.slice(0, 2)}`;
   }
 
-  function exportKml(singleCab = null) {
-    const routesToExport = singleCab ? [singleCab] : state.generatedRoutes;
-    if (!routesToExport.length) {
-      return showToast('Generate a route plan first before exporting to Google Earth');
-    }
-    const hub = state.company;
-    const modeLabel = state.tripMode === 'pickup' ? 'Morning Pick-Up' : 'Evening Drop-Off';
-
-    let stylesXml = `
-    <Style id="hubStyle">
-      <IconStyle>
-        <color>ff81b910</color>
-        <scale>1.4</scale>
-        <Icon><href>http://maps.google.com/mapfiles/kml/shapes/ranger_station.png</href></Icon>
-      </IconStyle>
-    </Style>`;
-
-    let foldersXml = '';
-    routesToExport.forEach((route) => {
-      const kmlColor = hexToKmlColor(route.color);
-      const styleId = `cabStyle_${route.cabNumber}`;
-      stylesXml += `
+  function buildKmlFolder(route, hub, stylesMap) {
+    const kmlColor = hexToKmlColor(route.color);
+    const styleId = `cabStyle_${route.mode}_${route.cabNumber}`;
+    if (!stylesMap.has(styleId)) {
+      stylesMap.set(
+        styleId,
+        `
     <Style id="${styleId}">
       <LineStyle><color>${kmlColor}</color><width>4</width></LineStyle>
       <IconStyle>
@@ -689,40 +737,74 @@
         <scale>1.1</scale>
         <Icon><href>http://maps.google.com/mapfiles/kml/shapes/cabs.png</href></Icon>
       </IconStyle>
-    </Style>`;
+    </Style>`
+      );
+    }
 
-      const pts = state.tripMode === 'pickup' ? [...route.stops, hub] : [hub, ...route.stops];
-      const coordsText = pts.map((p) => `${p.lng},${p.lat},0`).join(' ');
+    const pts = route.mode === 'pickup' ? [...route.stops, hub] : [hub, ...route.stops];
+    const coordsText = pts.map((p) => `${p.lng},${p.lat},0`).join(' ');
+    const modeTitle = route.mode === 'pickup' ? 'Pick-Up' : 'Drop-Off';
 
-      let placemarks = '';
-      route.stops.forEach((s, i) => {
-        placemarks += `
+    let placemarks = '';
+    route.stops.forEach((s, i) => {
+      placemarks += `
       <Placemark>
-        <name>Stop ${i + 1}: ${escapeXml(s.name)}</name>
+        <name>[${modeTitle}] Stop ${i + 1}: ${escapeXml(s.name)}</name>
         <description>${escapeXml(s.address)} (${escapeXml(s.empCode || 'Employee')}) - ${escapeXml(s.notes)}</description>
         <styleUrl>#${styleId}</styleUrl>
         <Point><coordinates>${s.lng},${s.lat},0</coordinates></Point>
       </Placemark>`;
-      });
+    });
 
-      foldersXml += `
+    return `
     <Folder>
-      <name>Cab ${route.cabNumber} (${route.capacity}-Seater • ${route.stops.length}/${route.capacity} Seats • ${route.distanceKm} km)</name>
+      <name>${modeTitle} Cab #${route.cabNumber} (${route.capacity}-Seater • ${route.stops.length}/${route.capacity} Seats • ${route.distanceKm} km)</name>
       <Placemark>
-        <name>Cab ${route.cabNumber} Route Path</name>
+        <name>${modeTitle} Cab #${route.cabNumber} Path</name>
         <styleUrl>#${styleId}</styleUrl>
         <LineString><tessellate>1</tessellate><coordinates>${coordsText}</coordinates></LineString>
       </Placemark>
       ${placemarks}
     </Folder>`;
-    });
+  }
+
+  function exportKml(singleCab = null) {
+    const { pickup, dropoff } = state.generatedPlan;
+    if (!singleCab && !pickup.length && !dropoff.length) {
+      return showToast('Generate a Pick & Drop route plan first before exporting to Google Earth');
+    }
+    const hub = state.company;
+    const stylesMap = new Map();
+    stylesMap.set(
+      'hubStyle',
+      `
+    <Style id="hubStyle">
+      <IconStyle>
+        <color>ff81b910</color>
+        <scale>1.4</scale>
+        <Icon><href>http://maps.google.com/mapfiles/kml/shapes/ranger_station.png</href></Icon>
+      </IconStyle>
+    </Style>`
+    );
+
+    let foldersXml = '';
+    if (singleCab) {
+      foldersXml = buildKmlFolder(singleCab, hub, stylesMap);
+    } else {
+      if (pickup.length) {
+        foldersXml += `<Folder><name>Morning Pick-Up Routes</name>${pickup.map((r) => buildKmlFolder(r, hub, stylesMap)).join('')}</Folder>`;
+      }
+      if (dropoff.length) {
+        foldersXml += `<Folder><name>Evening Drop-Off Routes</name>${dropoff.map((r) => buildKmlFolder(r, hub, stylesMap)).join('')}</Folder>`;
+      }
+    }
 
     const kml = `<?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2">
   <Document>
-    <name>Routomatic ISKPRO - ${escapeXml(hub.name)} (${modeLabel})</name>
-    <description>Employee Pick &amp; Drop Route Plan generated by Routomatic ISKPRO</description>
-    ${stylesXml}
+    <name>Routomatic ISKPRO - ${escapeXml(hub.name)} (Pick &amp; Drop Report)</name>
+    <description>Combined Pick &amp; Drop Employee Route Plan generated by Routomatic ISKPRO</description>
+    ${Array.from(stylesMap.values()).join('')}
     <Placemark>
       <name>${escapeXml(hub.name)} (Company Hub)</name>
       <description>${escapeXml(hub.address)}</description>
@@ -736,41 +818,60 @@
     const blob = new Blob([kml], { type: 'application/vnd.google-earth.kml+xml' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    const suffix = singleCab ? `-cab-${singleCab.cabNumber}` : '';
-    a.download = `routomatic-iskpro-${state.tripMode}${suffix}.kml`;
+    const suffix = singleCab ? `-${singleCab.mode}-cab-${singleCab.cabNumber}` : '-pick-and-drop';
+    a.download = `routomatic-iskpro${suffix}.kml`;
     a.click();
     URL.revokeObjectURL(a.href);
-    showToast('Downloaded Google Earth (.kml) route file!');
+    showToast('Downloaded Google Earth (.kml) Pick & Drop file!');
   }
 
   $('exportKmlBtn').addEventListener('click', () => exportKml(null));
 
-  // --- Print Driver Route Sheet ---
+  // --- Print Combined Driver Route Sheet ---
   $('printPlanBtn').addEventListener('click', () => {
-    if (!state.generatedRoutes.length) {
-      return showToast('Generate a route plan first before printing');
+    const { pickup, dropoff, stock } = state.generatedPlan;
+    if (!pickup.length && !dropoff.length) {
+      return showToast('Generate a Pick & Drop route plan first before printing');
     }
-    const modeLabel = state.tripMode === 'pickup' ? 'Morning Pick-Up (To Office)' : 'Evening Drop-Off (From Office)';
-    const w = window.open('', '_blank', 'width=900,height=700');
-    const cards = state.generatedRoutes
-      .map(
-        (r) => `
-        <div style="border:1px solid #cbd5e1;border-radius:8px;padding:14px;margin-bottom:14px;page-break-inside:avoid;">
-          <h3 style="margin:0 0 6px 0;">Cab #${r.cabNumber} — ${r.capacity}-Seater (${r.stops.length}/${r.capacity} Seats) | ~${r.distanceKm} km (~${r.estMins} mins)</h3>
-          <ol style="margin:8px 0 0 20px;line-height:1.6;">
-            ${state.tripMode === 'dropoff' ? `<li><strong>[START] ${escapeHtml(state.company.name)}</strong> — ${escapeHtml(state.company.address)}</li>` : ''}
-            ${r.stops.map((s) => `<li><strong>${escapeHtml(s.name)}</strong> (${escapeHtml(s.empCode || 'Staff')}) — ${escapeHtml(s.address)} ${s.notes ? '<em>[' + escapeHtml(s.notes) + ']</em>' : ''}</li>`).join('')}
-            ${state.tripMode === 'pickup' ? `<li><strong>[DROP HUB] ${escapeHtml(state.company.name)}</strong> — ${escapeHtml(state.company.address)}</li>` : ''}
-          </ol>
-        </div>`
-      )
-      .join('');
+
+    const renderSection = (title, routes, mode) => {
+      if (!routes.length) return '';
+      const totalKm = routes.reduce((s, r) => s + r.distanceKm, 0).toFixed(1);
+      const totalStops = routes.reduce((s, r) => s + r.stops.length, 0);
+      return `
+        <h2 style="margin:22px 0 8px 0;border-bottom:2px solid #cbd5e1;padding-bottom:4px;">${title} (${routes.length} Cabs • ${totalStops} Employee Stops • ${totalKm} km)</h2>
+        ${routes
+          .map(
+            (r) => `
+          <div style="border:1px solid #cbd5e1;border-radius:8px;padding:12px;margin-bottom:12px;page-break-inside:avoid;">
+            <h3 style="margin:0 0 6px 0;">Cab #${r.cabNumber} — ${r.capacity}-Seater (${r.stops.length}/${r.capacity} Seats) | ~${r.distanceKm} km (~${r.estMins} mins)</h3>
+            <ol style="margin:6px 0 0 20px;line-height:1.55;">
+              ${mode === 'dropoff' ? `<li><strong>[START] ${escapeHtml(state.company.name)}</strong> — ${escapeHtml(state.company.address)}</li>` : ''}
+              ${r.stops.map((s) => `<li><strong>${escapeHtml(s.name)}</strong> (${escapeHtml(s.empCode || 'Staff')}) — ${escapeHtml(s.address)} ${s.notes ? '<em>[' + escapeHtml(s.notes) + ']</em>' : ''}</li>`).join('')}
+              ${mode === 'pickup' ? `<li><strong>[DROP HUB] ${escapeHtml(state.company.name)}</strong> — ${escapeHtml(state.company.address)}</li>` : ''}
+            </ol>
+          </div>`
+          )
+          .join('')}`;
+    };
+
+    const pickupKm = pickup.reduce((s, r) => s + r.distanceKm, 0);
+    const dropoffKm = dropoff.reduce((s, r) => s + r.distanceKm, 0);
+    const totalStops = pickup.reduce((s, r) => s + r.stops.length, 0) + dropoff.reduce((s, r) => s + r.stops.length, 0);
+
+    const w = window.open('', '_blank', 'width=940,height=740');
     w.document.write(`
-      <html><head><title>Routomatic ISKPRO - Driver Manifest</title></head>
+      <html><head><title>Routomatic ISKPRO - Combined Pick & Drop Report</title></head>
       <body style="font-family:Arial,sans-serif;padding:24px;color:#0f172a;">
-        <h1 style="margin:0;">Routomatic ISKPRO — Driver Route Sheet</h1>
-        <p style="color:#475569;margin:4px 0 18px 0;">${escapeHtml(state.company.name)} | ${modeLabel} | Generated ${new Date().toLocaleString()}</p>
-        ${cards}
+        <h1 style="margin:0;">Routomatic ISKPRO — Combined Pick &amp; Drop Route Report</h1>
+        <p style="color:#475569;margin:4px 0 14px 0;">${escapeHtml(state.company.name)} | Generated ${new Date().toLocaleString()}</p>
+        <div style="display:flex;gap:14px;background:#f1f5f9;padding:12px;border-radius:8px;margin-bottom:16px;">
+          <div><strong>Combined KM:</strong> ${(pickupKm + dropoffKm).toFixed(1)} km</div>
+          <div><strong>Total Employee Stops:</strong> ${totalStops}</div>
+          <div><strong>Employee Stock:</strong> ${stock.activeEmployees} Active / ${stock.totalEmployees} Total</div>
+        </div>
+        ${renderSection('Morning Pick-Up Routes', pickup, 'pickup')}
+        ${renderSection('Evening Drop-Off Routes', dropoff, 'dropoff')}
         <script>window.print();</script>
       </body></html>
     `);
@@ -783,7 +884,8 @@
     $('hudCompanyName').textContent = state.company.name;
     $('hudCompanyAddr').textContent = state.company.address;
     $('empCountBadge').textContent = state.employees.length;
-    $('cabCountBadge').textContent = state.generatedRoutes.length;
+    const totalCabs = state.generatedPlan.pickup.length + state.generatedPlan.dropoff.length;
+    $('cabCountBadge').textContent = totalCabs;
     renderEmployeeList();
     renderRoutes();
     renderMap();
@@ -860,86 +962,165 @@
 
   function focusCabOnMap(route) {
     if (!map) return;
+    if (state.tripMode !== route.mode) {
+      state.tripMode = route.mode;
+      syncModeButtons();
+      renderMap();
+    }
     const pts = [[state.company.lat, state.company.lng], ...route.stops.map((s) => [s.lat, s.lng])];
     map.fitBounds(pts, { padding: [50, 50], maxZoom: 15 });
+  }
+
+  function createCabCardElement(route) {
+    const card = document.createElement('div');
+    card.className = 'route-card';
+    card.style.borderLeftColor = route.color;
+    const pct = Math.round((route.stops.length / route.capacity) * 100);
+    const modeLabel = route.mode === 'pickup' ? 'Pick-Up' : 'Drop-Off';
+
+    const stopsHtml = [];
+    if (route.mode === 'dropoff') {
+      stopsHtml.push(`<li class="hub-stop"><span>🏢 ${escapeHtml(state.company.name)}</span><span>Start Hub</span></li>`);
+    }
+    route.stops.forEach((s, i) => {
+      stopsHtml.push(`<li><span>${i + 1}. ${escapeHtml(s.name)} — ${escapeHtml(s.address)}</span><span>${escapeHtml(s.empCode || '')}</span></li>`);
+    });
+    if (route.mode === 'pickup') {
+      stopsHtml.push(`<li class="hub-stop"><span>🏢 ${escapeHtml(state.company.name)}</span><span>Drop Hub</span></li>`);
+    }
+
+    card.innerHTML = `
+      <div class="route-card-head">
+        <div class="cab-title">
+          <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${route.color};"></span>
+          ${modeLabel} Cab #${route.cabNumber}
+          <span class="seat-pill cab-${route.capacity}">${route.capacity}-Seater</span>
+        </div>
+        <span class="hint-text">${route.stops.length} / ${route.capacity} seats</span>
+      </div>
+      <div class="occupancy-bar"><div class="occupancy-fill" style="width:${pct}%;background:${route.color};"></div></div>
+      <div class="route-stats">📏 ~${route.distanceKm} km &nbsp;•&nbsp; 📍 ${route.stops.length} stops &nbsp;•&nbsp; ⏱️ ~${route.estMins} mins</div>
+      <ul class="stop-list">${stopsHtml.join('')}</ul>
+      <div class="route-card-actions">
+        <button type="button" class="btn btn-secondary btn-sm focus-cab-btn">🎯 Focus</button>
+        <a href="${route.googleMapsUrl}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">▶ Start in Maps</a>
+        <button type="button" class="btn btn-earth btn-sm cab-kml-btn">🌍 KML</button>
+      </div>
+    `;
+
+    card.querySelector('.focus-cab-btn').addEventListener('click', () => focusCabOnMap(route));
+    card.querySelector('.cab-kml-btn').addEventListener('click', () => exportKml(route));
+    return card;
   }
 
   function renderRoutes() {
     const container = $('routeCardsContainer');
     const summaryBar = $('routeSummaryBar');
+    const tripLaunchBar = $('tripLaunchBar');
+    const reportTabs = $('reportSectionTabs');
     const legend = $('mapLegend');
-    $('cabCountBadge').textContent = state.generatedRoutes.length;
 
-    if (!state.generatedRoutes.length) {
+    const { pickup, dropoff, stock } = state.generatedPlan;
+    const totalCabs = pickup.length + dropoff.length;
+    $('cabCountBadge').textContent = totalCabs;
+    $('pickupCabCount').textContent = pickup.length;
+    $('dropoffCabCount').textContent = dropoff.length;
+
+    if (!totalCabs) {
       summaryBar.classList.add('hidden');
+      tripLaunchBar.classList.add('hidden');
+      reportTabs.classList.add('hidden');
       legend.classList.add('hidden');
       container.innerHTML =
-        '<div class="empty-state"><div class="empty-icon">🗺️</div><p>Click <strong>Generate Pick &amp; Drop Route Plan</strong> to automatically group employees into 5-seater and 7-seater cabs.</p></div>';
+        '<div class="empty-state"><div class="empty-icon">🗺️</div><p>Click <strong>Generate Pick &amp; Drop Route Plan</strong> to generate both Morning Pick-Up &amp; Evening Drop-Off reports with total KM, total stops, and employee stock.</p></div>';
       return;
     }
 
-    const totalSeatsUsed = state.generatedRoutes.reduce((s, r) => s + r.stops.length, 0);
-    const totalKm = state.generatedRoutes.reduce((s, r) => s + r.distanceKm, 0).toFixed(1);
+    const pickupKm = pickup.reduce((s, r) => s + r.distanceKm, 0);
+    const dropoffKm = dropoff.reduce((s, r) => s + r.distanceKm, 0);
+    const totalKm = (pickupKm + dropoffKm).toFixed(1);
+    const pickupStops = pickup.reduce((s, r) => s + r.stops.length, 0);
+    const dropoffStops = dropoff.reduce((s, r) => s + r.stops.length, 0);
+    const totalStops = pickupStops + dropoffStops;
+
+    const statusBadge =
+      state.activeTripStatus === 'pickup'
+        ? '<span class="live-trip-pill">🟢 Pick-Up Active</span>'
+        : state.activeTripStatus === 'dropoff'
+        ? '<span class="live-trip-pill">🟣 Drop-Off Active</span>'
+        : '<span class="hint-text">Ready to Launch</span>';
+
     summaryBar.classList.remove('hidden');
     summaryBar.innerHTML = `
-      <div class="summary-stat"><div class="val">${state.generatedRoutes.length}</div><div class="lbl">Active Cabs</div></div>
-      <div class="summary-stat"><div class="val">${totalSeatsUsed}</div><div class="lbl">Assigned Staff</div></div>
-      <div class="summary-stat"><div class="val">${totalKm} km</div><div class="lbl">Total Distance</div></div>
+      <div class="report-head-row">
+        <span>📊 Combined Pick &amp; Drop Report</span>
+        ${statusBadge}
+      </div>
+      <div class="summary-bar">
+        <div class="summary-stat">
+          <div class="val">${totalKm} km</div>
+          <div class="subval">Pick: ${pickupKm.toFixed(1)} | Drop: ${dropoffKm.toFixed(1)}</div>
+          <div class="lbl">Total KM</div>
+        </div>
+        <div class="summary-stat">
+          <div class="val">${totalStops} Stops</div>
+          <div class="subval">Pick: ${pickupStops} | Drop: ${dropoffStops}</div>
+          <div class="lbl">Total Stops</div>
+        </div>
+        <div class="summary-stat">
+          <div class="val">${stock.activeEmployees} / ${stock.totalEmployees}</div>
+          <div class="subval">${stock.inactiveEmployees} Inactive</div>
+          <div class="lbl">Employee Stock</div>
+        </div>
+        <div class="summary-stat">
+          <div class="val">${pickup.length} + ${dropoff.length}</div>
+          <div class="subval">Pick Cabs + Drop Cabs</div>
+          <div class="lbl">Fleet Trips</div>
+        </div>
+      </div>
     `;
 
-    // Render Map Legend
-    legend.classList.remove('hidden');
-    legend.innerHTML = '';
-    state.generatedRoutes.forEach((route) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'legend-item';
-      btn.innerHTML = `<span class="legend-dot" style="background:${route.color};"></span> Cab #${route.cabNumber} (${route.capacity}S)`;
-      btn.addEventListener('click', () => focusCabOnMap(route));
-      legend.appendChild(btn);
-    });
+    tripLaunchBar.classList.remove('hidden');
+    $('startPickupBtn').classList.toggle('active-trip', state.activeTripStatus === 'pickup');
+    $('startDropoffBtn').classList.toggle('active-trip', state.activeTripStatus === 'dropoff');
+
+    reportTabs.classList.remove('hidden');
+    syncReportSubtabs();
+
+    // Map Legend for active map tripMode
+    const activeMapRoutes = state.tripMode === 'pickup' ? pickup : dropoff;
+    if (activeMapRoutes.length) {
+      legend.classList.remove('hidden');
+      legend.innerHTML = '';
+      activeMapRoutes.forEach((route) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'legend-item';
+        btn.innerHTML = `<span class="legend-dot" style="background:${route.color};"></span> ${route.mode === 'pickup' ? 'Pick' : 'Drop'} #${route.cabNumber} (${route.capacity}S)`;
+        btn.addEventListener('click', () => focusCabOnMap(route));
+        legend.appendChild(btn);
+      });
+    } else {
+      legend.classList.add('hidden');
+    }
 
     container.innerHTML = '';
-    state.generatedRoutes.forEach((route) => {
-      const card = document.createElement('div');
-      card.className = 'route-card';
-      card.style.borderLeftColor = route.color;
-      const pct = Math.round((route.stops.length / route.capacity) * 100);
 
-      const stopsHtml = [];
-      if (state.tripMode === 'dropoff') {
-        stopsHtml.push(`<li class="hub-stop"><span>🏢 ${escapeHtml(state.company.name)}</span><span>Start</span></li>`);
-      }
-      route.stops.forEach((s, i) => {
-        stopsHtml.push(`<li><span>${i + 1}. ${escapeHtml(s.name)} — ${escapeHtml(s.address)}</span><span>${escapeHtml(s.empCode || '')}</span></li>`);
-      });
-      if (state.tripMode === 'pickup') {
-        stopsHtml.push(`<li class="hub-stop"><span>🏢 ${escapeHtml(state.company.name)}</span><span>Drop Hub</span></li>`);
-      }
+    if ((state.reportView === 'both' || state.reportView === 'pickup') && pickup.length) {
+      const hdr = document.createElement('div');
+      hdr.className = 'report-section-header';
+      hdr.innerHTML = `<span>🌅 Morning Pick-Up (${pickup.length} Cabs)</span><span>${pickupStops} Stops • ${pickupKm.toFixed(1)} km</span>`;
+      container.appendChild(hdr);
+      pickup.forEach((r) => container.appendChild(createCabCardElement(r)));
+    }
 
-      card.innerHTML = `
-        <div class="route-card-head">
-          <div class="cab-title">
-            <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${route.color};"></span>
-            Cab #${route.cabNumber}
-            <span class="seat-pill cab-${route.capacity}">${route.capacity}-Seater</span>
-          </div>
-          <span class="hint-text">${route.stops.length} / ${route.capacity} seats</span>
-        </div>
-        <div class="occupancy-bar"><div class="occupancy-fill" style="width:${pct}%;background:${route.color};"></div></div>
-        <div class="route-stats">📏 ~${route.distanceKm} km &nbsp;•&nbsp; ⏱️ ~${route.estMins} mins</div>
-        <ul class="stop-list">${stopsHtml.join('')}</ul>
-        <div class="route-card-actions">
-          <button type="button" class="btn btn-secondary btn-sm focus-cab-btn">🎯 Focus</button>
-          <a href="${route.googleMapsUrl}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">🗺️ Google Maps</a>
-          <button type="button" class="btn btn-earth btn-sm cab-kml-btn">🌍 KML</button>
-        </div>
-      `;
-
-      card.querySelector('.focus-cab-btn').addEventListener('click', () => focusCabOnMap(route));
-      card.querySelector('.cab-kml-btn').addEventListener('click', () => exportKml(route));
-      container.appendChild(card);
-    });
+    if ((state.reportView === 'both' || state.reportView === 'dropoff') && dropoff.length) {
+      const hdr = document.createElement('div');
+      hdr.className = 'report-section-header dropoff';
+      hdr.innerHTML = `<span>🌆 Evening Drop-Off (${dropoff.length} Cabs)</span><span>${dropoffStops} Stops • ${dropoffKm.toFixed(1)} km</span>`;
+      container.appendChild(hdr);
+      dropoff.forEach((r) => container.appendChild(createCabCardElement(r)));
+    }
   }
 
   function renderMap() {
@@ -958,10 +1139,12 @@
       .bindPopup(`<strong>${escapeHtml(hub.name)}</strong><br/>${escapeHtml(hub.address)}`)
       .addTo(markersLayer);
 
-    if (state.generatedRoutes.length) {
-      state.generatedRoutes.forEach((route) => {
+    const activeRoutes = state.tripMode === 'pickup' ? state.generatedPlan.pickup : state.generatedPlan.dropoff;
+
+    if (activeRoutes && activeRoutes.length) {
+      activeRoutes.forEach((route) => {
         const pts =
-          state.tripMode === 'pickup'
+          route.mode === 'pickup'
             ? [...route.stops.map((s) => [s.lat, s.lng]), [hub.lat, hub.lng]]
             : [[hub.lat, hub.lng], ...route.stops.map((s) => [s.lat, s.lng])];
 
@@ -980,7 +1163,7 @@
           });
           const marker = L.marker([s.lat, s.lng], { icon: pinIcon })
             .bindPopup(
-              `<strong>Cab #${route.cabNumber} (${route.capacity}-Seater) — Stop ${i + 1}</strong><br/>${escapeHtml(s.name)}<br/>${escapeHtml(s.address)}`
+              `<strong>${route.mode === 'pickup' ? 'Pick-Up' : 'Drop-Off'} Cab #${route.cabNumber} (${route.capacity}-Seater) — Stop ${i + 1}</strong><br/>${escapeHtml(s.name)}<br/>${escapeHtml(s.address)}`
             )
             .addTo(markersLayer);
           const el = marker.getElement();
