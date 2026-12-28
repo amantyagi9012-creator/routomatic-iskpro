@@ -1,0 +1,11 @@
+{
+  "name": "routomatic-iskpro",
+  "version": "1.0.0",
+  "description": "Routomatic ISKPRO - Employee Pick & Drop Route Planner for ISKPRO Private Limited",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "author": "ISKPRO Private Limited",
+  "license": "MIT"
+}
