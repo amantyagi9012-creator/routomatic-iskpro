@@ -175,11 +175,24 @@
             </div>
           </div>
 
-          <div id="routeSummaryBar" class="summary-bar hidden"></div>
+          <div id="routeSummaryBar" class="combined-report-box hidden"></div>
+          <div id="tripLaunchBar" class="trip-launch-bar hidden">
+            <button type="button" id="startPickupBtn" class="btn btn-pickup-start">
+              ▶ Start Pick-Up
+            </button>
+            <button type="button" id="startDropoffBtn" class="btn btn-dropoff-start">
+              ▶ Start Drop-Off
+            </button>
+          </div>
+          <div id="reportSectionTabs" class="report-subtabs hidden">
+            <button type="button" class="subtab-btn active" data-view="both">📊 Both Reports</button>
+            <button type="button" class="subtab-btn" data-view="pickup">🌅 Pick-Up (<span id="pickupCabCount">0</span>)</button>
+            <button type="button" class="subtab-btn" data-view="dropoff">🌆 Drop-Off (<span id="dropoffCabCount">0</span>)</button>
+          </div>
           <div id="routeCardsContainer" class="route-cards-list">
             <div class="empty-state">
               <div class="empty-icon">🗺️</div>
-              <p>Click <strong>Generate Pick &amp; Drop Route Plan</strong> to automatically group employees into 5-seater and 7-seater cabs.</p>
+              <p>Click <strong>Generate Pick &amp; Drop Route Plan</strong> to generate both Morning Pick-Up &amp; Evening Drop-Off reports with total KM, total stops, and employee stock.</p>
             </div>
           </div>
         </div>
