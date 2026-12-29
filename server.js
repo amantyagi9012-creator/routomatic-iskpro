@@ -42,7 +42,12 @@ const DEFAULT_DATA = {
   },
   settings: {
     googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || '',
-    defaultMode: 'pickup'
+    defaultMode: 'pickup',
+    ntfyTopic: process.env.NTFY_TOPIC || '',
+    telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || '',
+    telegramChatId: process.env.TELEGRAM_CHAT_ID || '',
+    fast2smsApiKey: process.env.FAST2SMS_API_KEY || '',
+    textbeltKey: process.env.TEXTBELT_KEY || ''
   },
   employees: [],
   savedPlans: []
@@ -135,6 +140,84 @@ function readBody(req) {
     });
     req.on('error', reject);
   });
+}
+
+function postJsonUrl(targetUrl, payload, extraHeaders = {}) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(targetUrl);
+    const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
+    const client = u.protocol === 'https:' ? https : http;
+    const req = client.request(
+      {
+        hostname: u.hostname,
+        port: u.port || (u.protocol === 'https:' ? 443 : 80),
+        path: u.pathname + u.search,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(body),
+          'User-Agent': 'Routomatic-ISKPRO/1.0',
+          ...extraHeaders
+        }
+      },
+      (resp) => {
+        let data = '';
+        resp.on('data', (c) => (data += c));
+        resp.on('end', () => resolve({ status: resp.statusCode, body: data }));
+      }
+    );
+    req.on('error', reject);
+    req.setTimeout(8000, () => req.destroy(new Error('OTP gateway timeout')));
+    req.write(body);
+    req.end();
+  });
+}
+
+async function deliverOtpToMobile(store, code) {
+  const s = store.settings || {};
+  const msg = `Routomatic ISKPRO Admin OTP: ${code} (Valid 5 mins)`;
+  const mobile10 = normalizeMobile(store.admin.mobile);
+
+  // 1. Fast2SMS (India +91 SMS)
+  if (s.fast2smsApiKey) {
+    const resp = await postJsonUrl(
+      'https://www.fast2sms.com/dev/bulkV2',
+      { route: 'otp', variables_values: code, numbers: mobile10 },
+      { authorization: s.fast2smsApiKey }
+    );
+    if (resp.status >= 200 && resp.status < 300) return { channel: 'Fast2SMS' };
+  }
+
+  // 2. Telegram Bot (Free, Instant)
+  if (s.telegramBotToken && s.telegramChatId) {
+    const resp = await postJsonUrl(
+      `https://api.telegram.org/bot${s.telegramBotToken}/sendMessage`,
+      { chat_id: s.telegramChatId, text: msg }
+    );
+    if (resp.status >= 200 && resp.status < 300) return { channel: 'Telegram' };
+  }
+
+  // 3. ntfy.sh (100% Free Mobile Push Notification)
+  if (s.ntfyTopic) {
+    const resp = await postJsonUrl(
+      `https://ntfy.sh/${encodeURIComponent(s.ntfyTopic)}`,
+      msg,
+      { 'Content-Type': 'text/plain', Title: 'ISKPRO Admin OTP', Priority: 'high' }
+    );
+    if (resp.status >= 200 && resp.status < 300) return { channel: 'ntfy Mobile Push' };
+  }
+
+  // 4. TextBelt SMS (1 free/day or paid key)
+  if (s.textbeltKey) {
+    const resp = await postJsonUrl('https://textbelt.com/text', {
+      phone: store.admin.mobile,
+      message: msg,
+      key: s.textbeltKey
+    });
+    if (resp.status >= 200 && resp.status < 300) return { channel: 'TextBelt SMS' };
+  }
+
+  return null;
 }
 
 function fetchJsonUrl(targetUrl) {
@@ -246,9 +329,16 @@ const server = http.createServer(async (req, res) => {
         const normInput = normalizeMobile(body.mobile || '');
         const normAdmin = normalizeMobile(store.admin.mobile);
         if (!normInput || normInput !== normAdmin) {
-          return sendJson(res, 403, { ok: false, error: `Only registered admin mobile (${store.admin.mobile}) can request OTP` });
+          return sendJson(res, 403, { ok: false, error: 'Invalid admin mobile number' });
         }
         const code = String(Math.floor(100000 + Math.random() * 900000));
+        const delivery = await deliverOtpToMobile(store, code);
+        if (!delivery) {
+          return sendJson(res, 400, {
+            ok: false,
+            error: 'No mobile OTP sender configured. Log in with password and configure ntfy / Telegram / Fast2SMS in Settings.'
+          });
+        }
         otpStore.set(normAdmin, {
           code,
           attemptsLeft: 3,
@@ -257,8 +347,8 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, {
           ok: true,
           destination: store.admin.mobile,
-          resendAfter: 30,
-          freeOtp: code
+          channel: delivery.channel,
+          resendAfter: 30
         });
       }
 
@@ -328,9 +418,19 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'PUT' && urlPath === '/api/settings') {
         const body = await readBody(req);
         const store = loadStore();
-        if (typeof body.googleMapsApiKey === 'string') {
-          store.settings.googleMapsApiKey = body.googleMapsApiKey.trim();
-        }
+        const strFields = [
+          'googleMapsApiKey',
+          'ntfyTopic',
+          'telegramBotToken',
+          'telegramChatId',
+          'fast2smsApiKey',
+          'textbeltKey'
+        ];
+        strFields.forEach((f) => {
+          if (typeof body[f] === 'string') {
+            store.settings[f] = body[f].trim();
+          }
+        });
         if (body.defaultMode === 'pickup' || body.defaultMode === 'dropoff') {
           store.settings.defaultMode = body.defaultMode;
         }
