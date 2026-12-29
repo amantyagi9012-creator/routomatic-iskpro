@@ -6,7 +6,7 @@
   --border: rgba(56, 189, 248, 0.22);
   --border-strong: rgba(56, 189, 248, 0.42);
   --text: #f0f9ff;
-  --text-muted: #93c5fd;
+  --text-muted: #bae6fd;
   --primary: #0ea5e9;
   --primary-hover: #38bdf8;
   --primary-ink: #ffffff;
@@ -793,14 +793,14 @@ input:focus, select:focus {
   background: var(--bg);
   border: 1px solid var(--border);
   color: var(--text-muted);
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   cursor: pointer;
-  font-size: 0.74rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 .icon-action:hover {
   color: var(--text);
@@ -1740,6 +1740,66 @@ input:focus, select:focus {
   display: flex;
   justify-content: space-between;
   gap: 8px;
+}
+
+/* Magic UI: Border Beam & Shimmer & Blur-Fade */
+.login-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(from var(--beam-angle, 0deg), transparent 65%, #38bdf8 82%, #a855f7 92%, transparent 100%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: borderBeam 5s linear infinite;
+}
+
+@property --beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes borderBeam {
+  to { --beam-angle: 360deg; }
+}
+
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+.btn-shimmer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: skewX(-20deg);
+  animation: shimmerSweep 3.8s ease-in-out infinite;
+}
+@keyframes shimmerSweep {
+  0%, 60% { left: -120%; }
+  100% { left: 160%; }
+}
+
+@keyframes blurFadeIn {
+  from { opacity: 0; filter: blur(6px); transform: translateY(6px); }
+  to { opacity: 1; filter: blur(0); transform: translateY(0); }
+}
+
+.emp-item, .route-card {
+  animation: blurFadeIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo-5d, .logo-5d-ring, .pulse-dot, .login-card::before, .btn-shimmer::after, .emp-item, .route-card {
+    animation: none !important;
+  }
 }
 
 /* Print-only area */
