@@ -1077,10 +1077,20 @@
           <div class="emp-meta">${emp.empCode ? escapeHtml(emp.empCode) + ' • ' : ''}${emp.lat.toFixed(4)}, ${emp.lng.toFixed(4)}</div>
         </div>
         <div class="emp-actions">
-          <button type="button" class="icon-action locate-btn" title="Locate on Map">📍</button>
-          <button type="button" class="icon-action edit-btn" title="Edit">✏️</button>
-          <button type="button" class="icon-action toggle-btn" title="${emp.active ? 'Disable' : 'Enable'}">${emp.active ? '⏸️' : '▶️'}</button>
-          <button type="button" class="icon-action danger del-btn" title="Delete">🗑️</button>
+          <button type="button" class="icon-action locate-btn" aria-label="Locate on Map" title="Locate on Map">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z"/><circle cx="12" cy="10" r="3"/></svg>
+          </button>
+          <button type="button" class="icon-action edit-btn" aria-label="Edit employee" title="Edit">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+          </button>
+          <button type="button" class="icon-action toggle-btn" aria-label="${emp.active ? 'Disable employee' : 'Enable employee'}" title="${emp.active ? 'Disable' : 'Enable'}">
+            ${emp.active
+              ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>'
+              : '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>'}
+          </button>
+          <button type="button" class="icon-action danger del-btn" aria-label="Delete employee" title="Delete">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+          </button>
         </div>
       `;
 
@@ -1154,17 +1164,23 @@
           ${modeLabel} Cab #${route.cabNumber}
           <span class="seat-pill cab-${route.vehicleType || route.capacity}">${route.vehicleType || route.capacity}-Seater</span>
         </div>
-        <span class="traffic-badge ${trafficClass(route.trafficLevel)}">🚦 ${escapeHtml(route.trafficLevel || 'Moderate')}</span>
+        <span class="traffic-badge ${trafficClass(route.trafficLevel)}">${escapeHtml(route.trafficLevel || 'Moderate')}</span>
       </div>
       <div class="occupancy-bar"><div class="occupancy-fill" style="width:${pct}%;background:${route.color};"></div></div>
       <div class="route-stats">
-        <span>📏 ~${route.distanceKm} km • 📍 ${route.stops.length}/${route.capacity} emp seats</span>
-        <span>⏱️ ~${route.estMins}m (Drop: <strong>${route.finalEta || ''}</strong>)</span>
+        <span>${route.distanceKm} km • ${route.stops.length}/${route.capacity} emp seats</span>
+        <span>~${route.estMins}m (Drop: <strong>${route.finalEta || ''}</strong>)</span>
       </div>
       <ul class="stop-list">${stopsHtml.join('')}</ul>
       <div class="route-card-actions">
-        <button type="button" class="btn btn-secondary btn-sm focus-cab-btn">🎯 Focus</button>
-        <a href="${route.googleMapsUrl}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">▶ Start in Google Maps</a>
+        <button type="button" class="btn btn-secondary btn-sm focus-cab-btn">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+          Focus
+        </button>
+        <a href="${route.googleMapsUrl}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          Start in Google Maps
+        </a>
       </div>
     `;
 
