@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="description" content="Routomatic ISKPRO — Night Shift Pick & Drop Route Planner for ISKPRO Private Limited with 5-Seater & 7-Seater Cab Optimization, Live Google Maps Traffic, 5-Min Auto ETA & Excel Reports." />
   <meta name="theme-color" content="#060913" />
   <meta property="og:title" content="Routomatic ISKPRO — Fleet Command Center" />
@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <!-- Single Admin Login Screen -->
@@ -234,6 +234,19 @@
         </div>
       </main>
     </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+      <button type="button" class="mnav-btn active" data-mview="employees">
+        <span>👥</span><span>Employees</span>
+      </button>
+      <button type="button" class="mnav-btn" data-mview="routes">
+        <span>🚐</span><span>Routes</span>
+      </button>
+      <button type="button" class="mnav-btn" data-mview="map">
+        <span>🗺️</span><span>Live Map</span>
+      </button>
+    </nav>
   </div>
 
   <!-- Add / Edit Employee Modal -->
@@ -382,6 +395,6 @@
   <div id="printArea" class="print-only"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
