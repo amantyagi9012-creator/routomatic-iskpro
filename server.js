@@ -42,12 +42,7 @@ const DEFAULT_DATA = {
   },
   settings: {
     googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || '',
-    defaultMode: 'pickup',
-    ntfyTopic: process.env.NTFY_TOPIC || '',
-    telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || '',
-    telegramChatId: process.env.TELEGRAM_CHAT_ID || '',
-    fast2smsApiKey: process.env.FAST2SMS_API_KEY || '',
-    textbeltKey: process.env.TEXTBELT_KEY || ''
+    defaultMode: 'pickup'
   },
   employees: [],
   savedPlans: []
@@ -90,8 +85,6 @@ function saveStore(data) {
 
 // Session store with TTL
 const sessions = new Map();
-// Free OTP store keyed by normalized 10-digit mobile
-const otpStore = new Map();
 
 function createSession(username) {
   const token = crypto.randomBytes(32).toString('hex');
@@ -148,101 +141,6 @@ function readBody(req) {
     });
     req.on('error', reject);
   });
-}
-
-function postJsonUrl(targetUrl, payload, extraHeaders = {}) {
-  return new Promise((resolve, reject) => {
-    const u = new URL(targetUrl);
-    const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
-    const client = u.protocol === 'https:' ? https : http;
-    const req = client.request(
-      {
-        hostname: u.hostname,
-        port: u.port || (u.protocol === 'https:' ? 443 : 80),
-        path: u.pathname + u.search,
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(body),
-          'User-Agent': 'Routomatic-ISKPRO/1.0',
-          ...extraHeaders
-        }
-      },
-      (resp) => {
-        let data = '';
-        resp.on('data', (c) => (data += c));
-        resp.on('end', () => resolve({ status: resp.statusCode, body: data }));
-      }
-    );
-    req.on('error', reject);
-    req.setTimeout(8000, () => req.destroy(new Error('OTP gateway timeout')));
-    req.write(body);
-    req.end();
-  });
-}
-
-async function deliverOtpToMobile(store, code) {
-  const s = store.settings || {};
-  const msg = `Routomatic ISKPRO Admin OTP: ${code} (Valid 5 mins)`;
-  const mobile10 = normalizeMobile(store.admin.mobile);
-
-  // 1. Fast2SMS (India +91 SMS)
-  if (s.fast2smsApiKey) {
-    try {
-      const resp = await postJsonUrl(
-        'https://www.fast2sms.com/dev/bulkV2',
-        { route: 'otp', variables_values: code, numbers: mobile10 },
-        { authorization: s.fast2smsApiKey }
-      );
-      const parsed = JSON.parse(resp.body || '{}');
-      if (resp.status >= 200 && resp.status < 300 && parsed.return === true) {
-        return { channel: 'Fast2SMS' };
-      }
-    } catch {}
-  }
-
-  // 2. Telegram Bot (Free, Instant)
-  if (s.telegramBotToken && s.telegramChatId) {
-    try {
-      const resp = await postJsonUrl(
-        `https://api.telegram.org/bot${s.telegramBotToken}/sendMessage`,
-        { chat_id: s.telegramChatId, text: msg }
-      );
-      const parsed = JSON.parse(resp.body || '{}');
-      if (resp.status >= 200 && resp.status < 300 && parsed.ok === true) {
-        return { channel: 'Telegram' };
-      }
-    } catch {}
-  }
-
-  // 3. TextBelt SMS (try configured key first)
-  if (s.textbeltKey) {
-    try {
-      const resp = await postJsonUrl('https://textbelt.com/text', {
-        phone: store.admin.mobile,
-        message: msg,
-        key: s.textbeltKey
-      });
-      const parsed = JSON.parse(resp.body || '{}');
-      if (resp.status >= 200 && resp.status < 300 && parsed.success === true) {
-        return { channel: 'TextBelt SMS' };
-      }
-    } catch {}
-  }
-
-  // 4. ntfy.sh (100% Free Mobile Push Notification fallback)
-  if (s.ntfyTopic) {
-    try {
-      const resp = await postJsonUrl(
-        `https://ntfy.sh/${encodeURIComponent(s.ntfyTopic)}`,
-        msg,
-        { 'Content-Type': 'text/plain', Title: 'ISKPRO Admin OTP', Priority: 'high' }
-      );
-      if (resp.status >= 200 && resp.status < 300) return { channel: 'ntfy Mobile Push' };
-    } catch {}
-  }
-
-  return null;
 }
 
 function fetchJsonUrl(targetUrl) {
@@ -345,61 +243,7 @@ const server = http.createServer(async (req, res) => {
           const token = createSession(store.admin.username);
           return sendJson(res, 200, { ok: true, token, username: store.admin.username, mobile: store.admin.mobile });
         }
-        return sendJson(res, 401, { ok: false, error: 'Invalid admin username/mobile or password' });
-      }
-
-      if (req.method === 'POST' && (urlPath === '/api/otp/send' || urlPath === '/api/otp/resend')) {
-        const body = await readBody(req);
-        const store = loadStore();
-        const normInput = normalizeMobile(body.mobile || '');
-        const normAdmin = normalizeMobile(store.admin.mobile);
-        if (!normInput || normInput !== normAdmin) {
-          return sendJson(res, 403, { ok: false, error: 'Invalid admin mobile number' });
-        }
-        const code = String(Math.floor(100000 + Math.random() * 900000));
-        const delivery = await deliverOtpToMobile(store, code);
-        if (!delivery) {
-          return sendJson(res, 400, {
-            ok: false,
-            error: 'No mobile OTP sender configured. Log in with password and configure ntfy / Telegram / Fast2SMS in Settings.'
-          });
-        }
-        otpStore.set(normAdmin, {
-          code,
-          attemptsLeft: 3,
-          expiresAt: Date.now() + 5 * 60 * 1000
-        });
-        return sendJson(res, 200, {
-          ok: true,
-          destination: store.admin.mobile,
-          channel: delivery.channel,
-          resendAfter: 30
-        });
-      }
-
-      if (req.method === 'POST' && urlPath === '/api/otp/verify') {
-        const body = await readBody(req);
-        const store = loadStore();
-        const normInput = normalizeMobile(body.mobile || store.admin.mobile);
-        const normAdmin = normalizeMobile(store.admin.mobile);
-        const code = String(body.code || '').replace(/\D/g, '');
-        if (normInput !== normAdmin) {
-          return sendJson(res, 403, { ok: false, attemptsLeft: 0, error: 'Unauthorized mobile number' });
-        }
-        const entry = otpStore.get(normAdmin);
-        if (!entry || Date.now() > entry.expiresAt) {
-          return sendJson(res, 200, { ok: false, attemptsLeft: 0, error: 'OTP expired. Request a new code.' });
-        }
-        if (entry.attemptsLeft <= 0) {
-          return sendJson(res, 200, { ok: false, attemptsLeft: 0, error: 'No attempts left. Resend OTP.' });
-        }
-        if (code === entry.code) {
-          otpStore.delete(normAdmin);
-          const token = createSession(store.admin.username);
-          return sendJson(res, 200, { ok: true, attemptsLeft: entry.attemptsLeft, token, username: store.admin.username, mobile: store.admin.mobile });
-        }
-        entry.attemptsLeft -= 1;
-        return sendJson(res, 200, { ok: false, attemptsLeft: entry.attemptsLeft });
+        return sendJson(res, 401, { ok: false, error: 'Invalid admin ID or password' });
       }
 
       if (req.method === 'POST' && urlPath === '/api/logout') {
@@ -443,19 +287,9 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'PUT' && urlPath === '/api/settings') {
         const body = await readBody(req);
         const store = loadStore();
-        const strFields = [
-          'googleMapsApiKey',
-          'ntfyTopic',
-          'telegramBotToken',
-          'telegramChatId',
-          'fast2smsApiKey',
-          'textbeltKey'
-        ];
-        strFields.forEach((f) => {
-          if (typeof body[f] === 'string') {
-            store.settings[f] = body[f].trim();
-          }
-        });
+        if (typeof body.googleMapsApiKey === 'string') {
+          store.settings.googleMapsApiKey = body.googleMapsApiKey.trim();
+        }
         if (body.defaultMode === 'pickup' || body.defaultMode === 'dropoff') {
           store.settings.defaultMode = body.defaultMode;
         }
