@@ -23,9 +23,15 @@ function hashPassword(password) {
   return crypto.createHash('sha256').update(String(password)).digest('hex');
 }
 
+function normalizeMobile(num) {
+  const digits = String(num || '').replace(/\D/g, '');
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
+
 const DEFAULT_DATA = {
   admin: {
     username: process.env.ADMIN_USERNAME || 'admin',
+    mobile: process.env.ADMIN_MOBILE || '+91-8077483002',
     passwordHash: hashPassword(process.env.ADMIN_PASSWORD || 'iskpro@2026')
   },
   company: {
@@ -71,6 +77,8 @@ function saveStore(data) {
 
 // Session store with TTL
 const sessions = new Map();
+// Free OTP store keyed by normalized 10-digit mobile
+const otpStore = new Map();
 
 function createSession(username) {
   const token = crypto.randomBytes(32).toString('hex');
@@ -217,16 +225,66 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && urlPath === '/api/login') {
         const body = await readBody(req);
         const store = loadStore();
-        const username = String(body.username || '').trim();
+        const identifier = String(body.username || body.mobile || '').trim();
         const password = String(body.password || '');
-        if (
-          username === store.admin.username &&
-          hashPassword(password) === store.admin.passwordHash
-        ) {
-          const token = createSession(username);
-          return sendJson(res, 200, { ok: true, token, username });
+        const normId = normalizeMobile(identifier);
+        const normAdminMobile = normalizeMobile(store.admin.mobile);
+        const isUserMatch =
+          identifier === store.admin.username ||
+          (normId.length === 10 && normId === normAdminMobile);
+
+        if (isUserMatch && hashPassword(password) === store.admin.passwordHash) {
+          const token = createSession(store.admin.username);
+          return sendJson(res, 200, { ok: true, token, username: store.admin.username, mobile: store.admin.mobile });
         }
-        return sendJson(res, 401, { ok: false, error: 'Invalid admin username or password' });
+        return sendJson(res, 401, { ok: false, error: 'Invalid admin username/mobile or password' });
+      }
+
+      if (req.method === 'POST' && (urlPath === '/api/otp/send' || urlPath === '/api/otp/resend')) {
+        const body = await readBody(req);
+        const store = loadStore();
+        const normInput = normalizeMobile(body.mobile || '');
+        const normAdmin = normalizeMobile(store.admin.mobile);
+        if (!normInput || normInput !== normAdmin) {
+          return sendJson(res, 403, { ok: false, error: `Only registered admin mobile (${store.admin.mobile}) can request OTP` });
+        }
+        const code = String(Math.floor(100000 + Math.random() * 900000));
+        otpStore.set(normAdmin, {
+          code,
+          attemptsLeft: 3,
+          expiresAt: Date.now() + 5 * 60 * 1000
+        });
+        return sendJson(res, 200, {
+          ok: true,
+          destination: store.admin.mobile,
+          resendAfter: 30,
+          freeOtp: code
+        });
+      }
+
+      if (req.method === 'POST' && urlPath === '/api/otp/verify') {
+        const body = await readBody(req);
+        const store = loadStore();
+        const normInput = normalizeMobile(body.mobile || store.admin.mobile);
+        const normAdmin = normalizeMobile(store.admin.mobile);
+        const code = String(body.code || '').replace(/\D/g, '');
+        if (normInput !== normAdmin) {
+          return sendJson(res, 403, { ok: false, attemptsLeft: 0, error: 'Unauthorized mobile number' });
+        }
+        const entry = otpStore.get(normAdmin);
+        if (!entry || Date.now() > entry.expiresAt) {
+          return sendJson(res, 200, { ok: false, attemptsLeft: 0, error: 'OTP expired. Request a new code.' });
+        }
+        if (entry.attemptsLeft <= 0) {
+          return sendJson(res, 200, { ok: false, attemptsLeft: 0, error: 'No attempts left. Resend OTP.' });
+        }
+        if (code === entry.code) {
+          otpStore.delete(normAdmin);
+          const token = createSession(store.admin.username);
+          return sendJson(res, 200, { ok: true, attemptsLeft: entry.attemptsLeft, token, username: store.admin.username, mobile: store.admin.mobile });
+        }
+        entry.attemptsLeft -= 1;
+        return sendJson(res, 200, { ok: false, attemptsLeft: entry.attemptsLeft });
       }
 
       if (req.method === 'POST' && urlPath === '/api/logout') {
