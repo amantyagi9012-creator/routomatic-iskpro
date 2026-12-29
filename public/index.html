@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=14" />
 </head>
 <body>
   <!-- Single Admin Login Screen -->
@@ -43,7 +43,9 @@
           <label for="loginPassword">Password</label>
           <div class="input-with-btn">
             <input type="password" id="loginPassword" placeholder="Enter password" autocomplete="current-password" required />
-            <button type="button" id="togglePwdBtn" class="btn btn-secondary btn-sm" title="Show/Hide Password">👁️</button>
+            <button type="button" id="togglePwdBtn" class="btn btn-secondary btn-sm" aria-label="Toggle password visibility" title="Show/Hide Password">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
           </div>
         </div>
         <div id="loginError" class="error-banner hidden"></div>
@@ -121,17 +123,21 @@
         <!-- Tab 1: Employees -->
         <div id="employeesTab" class="tab-panel active">
           <div class="toolbar-row">
-            <button type="button" id="openAddEmpBtn" class="btn btn-primary">
-              + Add Employee
+            <button type="button" id="openAddEmpBtn" class="btn btn-primary btn-shimmer">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+              Add Employee
             </button>
             <button type="button" id="loadSampleBtn" class="btn btn-secondary btn-sm" title="Load sample employees near ISKPRO">
-              ⚡ Sample Data
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              Sample Data
             </button>
           </div>
 
           <div class="search-box-wrap">
-            <span class="search-ico">🔍</span>
-            <input type="text" id="empFilterInput" class="search-box" placeholder="Search by name, ID, or address..." />
+            <span class="search-ico" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            </span>
+            <input type="text" id="empFilterInput" class="search-box" placeholder="Search by name, ID, or address..." aria-label="Search employees" />
           </div>
 
           <div id="employeeList" class="employee-list"></div>
@@ -147,19 +153,19 @@
             <div class="stack-form">
               <div class="strategy-grid" id="strategyGrid">
                 <button type="button" class="strategy-card active" data-strategy="auto">
-                  <div class="st-title">✨ Auto-Mix</div>
+                  <div class="st-title">Auto-Mix</div>
                   <div class="st-sub">Best 5 &amp; 7-seater fit</div>
                 </button>
                 <button type="button" class="strategy-card" data-strategy="prefer7">
-                  <div class="st-title">🚐 7-Seater First</div>
+                  <div class="st-title">7-Seater First</div>
                   <div class="st-sub">Maximize van usage</div>
                 </button>
                 <button type="button" class="strategy-card" data-strategy="prefer5">
-                  <div class="st-title">🚕 5-Seater First</div>
+                  <div class="st-title">5-Seater First</div>
                   <div class="st-sub">Compact cab fleet</div>
                 </button>
                 <button type="button" class="strategy-card" data-strategy="custom">
-                  <div class="st-title">🎛️ Custom</div>
+                  <div class="st-title">Custom Fleet</div>
                   <div class="st-sub">Set exact cab count</div>
                 </button>
               </div>
@@ -187,22 +193,26 @@
 
           <div id="tripLaunchBar" class="trip-launch-bar hidden">
             <button type="button" id="startPickupBtn" class="btn btn-pickup-start">
-              ▶ Start Evening Pick-Up
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              Start Evening Pick-Up
             </button>
             <button type="button" id="startDropoffBtn" class="btn btn-dropoff-start">
-              ▶ Start Morning Drop-Off
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              Start Morning Drop-Off
             </button>
           </div>
 
           <div id="reportSectionTabs" class="report-subtabs hidden">
-            <button type="button" class="subtab-btn active" data-view="both">📊 Both Reports</button>
-            <button type="button" class="subtab-btn" data-view="pickup">🌆 Eve Pick (<span id="pickupCabCount">0</span>)</button>
-            <button type="button" class="subtab-btn" data-view="dropoff">🌅 Morn Drop (<span id="dropoffCabCount">0</span>)</button>
+            <button type="button" class="subtab-btn active" data-view="both">Both Reports</button>
+            <button type="button" class="subtab-btn" data-view="pickup">Eve Pick (<span id="pickupCabCount">0</span>)</button>
+            <button type="button" class="subtab-btn" data-view="dropoff">Morn Drop (<span id="dropoffCabCount">0</span>)</button>
           </div>
 
           <div id="routeCardsContainer" class="route-cards-list">
             <div class="empty-state">
-              <div class="empty-icon">🗺️</div>
+              <div class="empty-icon" aria-hidden="true">
+                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+              </div>
               <p>Click <strong>Generate Pick &amp; Drop Route Plan</strong> to generate Night Shift routes with live Google Maps traffic ETA, total KM, total stops, and Excel reports.</p>
             </div>
           </div>
@@ -220,7 +230,10 @@
             <div class="hud-title" id="hudCompanyName">ISKPRO Private Limited</div>
             <div class="hud-sub" id="hudCompanyAddr">Sector 62, Noida</div>
           </div>
-          <button type="button" id="centerMapBtn" class="btn btn-secondary btn-sm" title="Fit all pins on map">🎯 Fit</button>
+          <button type="button" id="centerMapBtn" class="btn btn-secondary btn-sm" aria-label="Fit all pins on map" title="Fit all pins on map">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+            Fit
+          </button>
         </div>
 
         <!-- Floating Pick Banner -->
@@ -405,6 +418,6 @@
   <div id="printArea" class="print-only"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=13"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>
