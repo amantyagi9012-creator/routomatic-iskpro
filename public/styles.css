@@ -450,6 +450,8 @@ input:focus, select:focus {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
 }
 
 .sidebar-tabs {
@@ -501,8 +503,10 @@ input:focus, select:focus {
   gap: 12px;
   padding: 14px;
   overflow-y: auto;
+  overflow-x: hidden;
   flex: 1;
   min-height: 0;
+  min-width: 0;
 }
 
 .tab-panel.active {
@@ -1380,10 +1384,10 @@ input:focus, select:focus {
     font-size: 16px;
   }
 
-  /* Compact Map HUDs for mobile screens */
+  /* Compact Map HUDs for mobile screens (leave room for Leaflet zoom controls on left) */
   .map-hub-hud {
     top: 10px;
-    left: 10px;
+    left: 56px;
     right: 10px;
     max-width: none;
     padding: 6px 10px;
