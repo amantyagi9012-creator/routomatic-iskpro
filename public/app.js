@@ -84,7 +84,6 @@
 
   // OTP Twofold Controller
   let otpResendTimer = null;
-  let lastFreeOtp = '';
 
   function startOtpResendCountdown(seconds = 30) {
     clearInterval(otpResendTimer);
@@ -129,19 +128,14 @@
         method: 'POST',
         body: JSON.stringify({ mobile })
       });
-      lastFreeOtp = data.freeOtp || '';
       $('otpPhoneStep').classList.add('hidden');
       $('otpTwofoldStep').classList.remove('hidden');
       $('otpTwofoldStep').dataset.state = 'idle';
-      $('tfDest').textContent = `Sent to ${data.destination}`;
+      $('tfDest').textContent = `Sent via ${data.channel || 'Mobile'} to ${data.destination}`;
       $('tfStatus').className = 'tf-status';
-      $('tfStatus').textContent = 'Type or paste 6-digit code';
+      $('tfStatus').textContent = 'Enter 6-digit code sent to your mobile';
       $('tfInput').value = '';
       renderTwofoldDigits('');
-      if (lastFreeOtp) {
-        $('freeOtpCodeText').textContent = lastFreeOtp;
-        $('freeOtpBanner').classList.remove('hidden');
-      }
       startOtpResendCountdown(data.resendAfter || 30);
       setTimeout(() => $('tfInput').focus(), 80);
     } catch (err) {
@@ -156,12 +150,6 @@
     clearInterval(otpResendTimer);
     $('otpTwofoldStep').classList.add('hidden');
     $('otpPhoneStep').classList.remove('hidden');
-  });
-
-  $('autoFillOtpBtn').addEventListener('click', () => {
-    if (!lastFreeOtp) return;
-    $('tfInput').value = lastFreeOtp;
-    $('tfInput').dispatchEvent(new Event('input'));
   });
 
   $('tfInput').addEventListener('input', async (e) => {
@@ -1515,6 +1503,11 @@
     $('compLat').value = state.company.lat;
     $('compLng').value = state.company.lng;
     $('googleApiKey').value = state.settings.googleMapsApiKey || '';
+    $('ntfyTopic').value = state.settings.ntfyTopic || '';
+    $('telegramBotToken').value = state.settings.telegramBotToken || '';
+    $('telegramChatId').value = state.settings.telegramChatId || '';
+    $('fast2smsApiKey').value = state.settings.fast2smsApiKey || '';
+    $('textbeltKey').value = state.settings.textbeltKey || '';
     $('settingsModal').classList.remove('hidden');
   }
 
@@ -1559,6 +1552,26 @@
       if (state.generatedPlan.pickup.length || state.generatedPlan.dropoff.length) {
         await refreshLiveTrafficAndEtas(false);
       }
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $('otpSettingsForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api('/api/settings', {
+        method: 'PUT',
+        body: JSON.stringify({
+          ntfyTopic: $('ntfyTopic').value.trim(),
+          telegramBotToken: $('telegramBotToken').value.trim(),
+          telegramChatId: $('telegramChatId').value.trim(),
+          fast2smsApiKey: $('fast2smsApiKey').value.trim(),
+          textbeltKey: $('textbeltKey').value.trim()
+        })
+      });
+      state.settings = res.settings;
+      showToast('Mobile OTP delivery settings saved!');
     } catch (err) {
       showToast(err.message);
     }
