@@ -440,7 +440,7 @@
     });
   });
 
-  // --- Google Maps Link Parser & Geocoding ---
+  // --- Google Maps Link Parser & Live Typeahead Address Search ---
   function parseGoogleMapsCoords(text) {
     const patterns = [
       /@(-?\d+\.\d+),(-?\d+\.\d+)/,
@@ -454,70 +454,127 @@
     return null;
   }
 
-  async function geocodeQuery(query) {
-    const coords = parseGoogleMapsCoords(query);
-    if (coords) {
-      return [{ display_name: `Coordinates (${coords.lat}, ${coords.lng})`, lat: coords.lat, lon: coords.lng }];
-    }
-    if (state.settings.googleMapsApiKey) {
+  async function selectAddressSuggestion(item, inputId, dropdownId, latId, lngId) {
+    const dropdown = $(dropdownId);
+    dropdown.classList.add('hidden');
+    let lat = item.lat;
+    let lng = item.lng;
+    let fullAddress = item.fullAddress || item.title;
+
+    if (item.source === 'google' && item.placeId) {
       try {
-        const gRes = await fetch(
-          `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(query)}&key=${encodeURIComponent(state.settings.googleMapsApiKey)}`
-        );
-        const gData = await gRes.json();
-        if (gData.status === 'OK' && gData.results.length) {
-          return gData.results.map((r) => ({
-            display_name: r.formatted_address,
-            lat: r.geometry.location.lat,
-            lon: r.geometry.location.lng
-          }));
+        const det = await api(`/api/place-details?placeId=${encodeURIComponent(item.placeId)}`);
+        if (det.ok) {
+          lat = det.lat;
+          lng = det.lng;
+          fullAddress = det.fullAddress || fullAddress;
         }
-      } catch {
-        // fallback to Nominatim
-      }
+      } catch {}
     }
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(query)}`;
-    const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
-    return res.json();
+
+    $(inputId).value = fullAddress;
+    if (lat !== undefined && lng !== undefined) {
+      $(latId).value = Number(lat).toFixed(6);
+      $(lngId).value = Number(lng).toFixed(6);
+      if (map) map.setView([Number(lat), Number(lng)], 15);
+    }
+    showToast('Address & coordinates selected!');
   }
 
-  async function handleAddressSearch(inputId, dropdownId, latId, lngId) {
+  async function runAutocompleteSearch(inputId, dropdownId, latId, lngId) {
     const q = $(inputId).value.trim();
-    if (!q) return showToast('Enter an address or Google Maps link first');
     const dropdown = $(dropdownId);
-    dropdown.innerHTML = '<div class="search-item">Searching...</div>';
+    if (q.length < 2) {
+      dropdown.classList.add('hidden');
+      return;
+    }
+
+    const coords = parseGoogleMapsCoords(q);
+    if (coords) {
+      $(latId).value = coords.lat;
+      $(lngId).value = coords.lng;
+      dropdown.classList.add('hidden');
+      return showToast('Extracted coordinates from Google Maps link!');
+    }
+
+    dropdown.innerHTML = '<div class="search-item"><div class="search-item-sub">Searching addresses...</div></div>';
     dropdown.classList.remove('hidden');
+
     try {
-      const results = await geocodeQuery(q);
+      const res = await api(`/api/places-autocomplete?q=${encodeURIComponent(q)}&lat=${state.company.lat}&lng=${state.company.lng}`);
+      const results = res.results || [];
       if (!results.length) {
-        dropdown.innerHTML = '<div class="search-item">No matches found. Try pinning on map.</div>';
+        dropdown.innerHTML = '<div class="search-item"><div class="search-item-sub">No matches found. Keep typing or pin on map.</div></div>';
         return;
       }
       dropdown.innerHTML = '';
       results.forEach((item) => {
         const div = document.createElement('div');
         div.className = 'search-item';
-        div.textContent = item.display_name;
-        div.addEventListener('click', () => {
-          $(inputId).value = item.display_name;
-          $(latId).value = Number(item.lat).toFixed(6);
-          $(lngId).value = Number(item.lon).toFixed(6);
-          dropdown.classList.add('hidden');
-          if (map) map.setView([Number(item.lat), Number(item.lon)], 14);
-        });
+        div.innerHTML = `
+          <svg class="search-pin-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z"/><circle cx="12" cy="10" r="3"/></svg>
+          <div class="search-item-text">
+            <div class="search-item-title">${escapeHtml(item.title)}</div>
+            ${item.subtitle ? `<div class="search-item-sub">${escapeHtml(item.subtitle)}</div>` : ''}
+          </div>
+        `;
+        div.addEventListener('click', () => selectAddressSuggestion(item, inputId, dropdownId, latId, lngId));
         dropdown.appendChild(div);
       });
     } catch {
-      dropdown.innerHTML = '<div class="search-item">Search failed. Use map pin instead.</div>';
+      dropdown.innerHTML = '<div class="search-item"><div class="search-item-sub">Search failed. Use map pin instead.</div></div>';
     }
   }
 
+  function attachLiveAutocomplete(inputId, dropdownId, latId, lngId) {
+    let timer = null;
+    $(inputId).addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => runAutocompleteSearch(inputId, dropdownId, latId, lngId), 260);
+    });
+    $(inputId).addEventListener('keydown', (e) => {
+      const dropdown = $(dropdownId);
+      if (dropdown.classList.contains('hidden')) return;
+      const items = Array.from(dropdown.querySelectorAll('.search-item'));
+      if (!items.length) return;
+      const activeIdx = items.findIndex((el) => el.classList.contains('active'));
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        items.forEach((el) => el.classList.remove('active'));
+        const next = items[(activeIdx + 1) % items.length];
+        next.classList.add('active');
+        next.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        items.forEach((el) => el.classList.remove('active'));
+        const prev = items[(activeIdx - 1 + items.length) % items.length];
+        prev.classList.add('active');
+        prev.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter' && activeIdx >= 0) {
+        e.preventDefault();
+        items[activeIdx].click();
+      } else if (e.key === 'Escape') {
+        dropdown.classList.add('hidden');
+      }
+    });
+  }
+
+  attachLiveAutocomplete('empAddress', 'addrSearchResults', 'empLat', 'empLng');
+  attachLiveAutocomplete('compAddress', 'compSearchResults', 'compLat', 'compLng');
+
   $('searchEmpAddrBtn').addEventListener('click', () =>
-    handleAddressSearch('empAddress', 'addrSearchResults', 'empLat', 'empLng')
+    runAutocompleteSearch('empAddress', 'addrSearchResults', 'empLat', 'empLng')
   );
   $('searchCompAddrBtn').addEventListener('click', () =>
-    handleAddressSearch('compAddress', 'compSearchResults', 'compLat', 'compLng')
+    runAutocompleteSearch('compAddress', 'compSearchResults', 'compLat', 'compLng')
   );
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.form-group')) {
+      $('addrSearchResults').classList.add('hidden');
+      $('compSearchResults').classList.add('hidden');
+    }
+  });
 
   $('empAddress').addEventListener('paste', (e) => {
     setTimeout(() => {
@@ -525,6 +582,7 @@
       if (coords) {
         $('empLat').value = coords.lat;
         $('empLng').value = coords.lng;
+        $('addrSearchResults').classList.add('hidden');
         showToast('Extracted coordinates from Google Maps link!');
       }
     }, 50);
