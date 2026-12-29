@@ -1,8 +1,8 @@
 // Routomatic ISKPRO - Night Shift Fleet Command
 (() => {
   const ROUTE_COLORS = [
-    '#3b82f6', '#10b981', '#f59e0b', '#ec4899',
-    '#8b5cf6', '#06b6d4', '#f97316', '#84cc16'
+    '#c8f53c', '#38bdf8', '#fb923c', '#e879f9',
+    '#34d399', '#facc15', '#f472b6', '#60a5fa'
   ];
   const LIVE_REFRESH_SECONDS = 300; // 5 minutes
 
