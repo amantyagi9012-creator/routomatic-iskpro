@@ -370,6 +370,104 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true });
       }
 
+      if (req.method === 'GET' && urlPath === '/api/places-autocomplete') {
+        const u = new URL(req.url, 'http://127.0.0.1');
+        const q = (u.searchParams.get('q') || '').trim();
+        if (q.length < 2) {
+          return sendJson(res, 200, { ok: true, results: [] });
+        }
+        const store = loadStore();
+        const hubLat = u.searchParams.get('lat') || store.company.lat || 28.6279;
+        const hubLng = u.searchParams.get('lng') || store.company.lng || 77.3649;
+        const apiKey = store.settings.googleMapsApiKey;
+
+        // 1. Google Maps Places Autocomplete when API key is configured
+        if (apiKey) {
+          try {
+            const gUrl = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(q)}&location=${hubLat},${hubLng}&radius=50000&key=${encodeURIComponent(apiKey)}`;
+            const gData = await fetchJsonUrl(gUrl);
+            if (gData.status === 'OK' && Array.isArray(gData.predictions)) {
+              const results = gData.predictions.slice(0, 6).map((p) => ({
+                source: 'google',
+                placeId: p.place_id,
+                title: p.structured_formatting ? p.structured_formatting.main_text : p.description,
+                subtitle: p.structured_formatting ? p.structured_formatting.secondary_text || '' : '',
+                fullAddress: p.description
+              }));
+              return sendJson(res, 200, { ok: true, source: 'google-places', results });
+            }
+          } catch {}
+        }
+
+        // 2. Photon (fast OSM typeahead biased around company hub)
+        try {
+          const pUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${hubLat}&lon=${hubLng}&limit=6&lang=en`;
+          const pData = await fetchJsonUrl(pUrl);
+          if (pData && Array.isArray(pData.features) && pData.features.length) {
+            const results = pData.features.map((f) => {
+              const props = f.properties || {};
+              const coords = (f.geometry && f.geometry.coordinates) || [0, 0];
+              const parts = [props.name, props.street, props.district, props.city || props.town || props.county, props.state, props.country].filter(Boolean);
+              const uniqueParts = [...new Set(parts)];
+              const title = props.name || uniqueParts[0] || q;
+              const subtitle = uniqueParts.slice(1).join(', ');
+              return {
+                source: 'photon',
+                title,
+                subtitle,
+                fullAddress: uniqueParts.join(', '),
+                lat: Number(coords[1]),
+                lng: Number(coords[0])
+              };
+            });
+            return sendJson(res, 200, { ok: true, source: 'photon', results });
+          }
+        } catch {}
+
+        // 3. Nominatim fallback
+        try {
+          const nUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=6&q=${encodeURIComponent(q)}`;
+          const nData = await fetchJsonUrl(nUrl);
+          if (Array.isArray(nData)) {
+            const results = nData.map((item) => {
+              const parts = String(item.display_name || '').split(',').map((s) => s.trim());
+              return {
+                source: 'nominatim',
+                title: parts[0] || item.display_name,
+                subtitle: parts.slice(1, 4).join(', '),
+                fullAddress: item.display_name,
+                lat: Number(item.lat),
+                lng: Number(item.lon)
+              };
+            });
+            return sendJson(res, 200, { ok: true, source: 'nominatim', results });
+          }
+        } catch {}
+
+        return sendJson(res, 200, { ok: true, results: [] });
+      }
+
+      if (req.method === 'GET' && urlPath === '/api/place-details') {
+        const u = new URL(req.url, 'http://127.0.0.1');
+        const placeId = (u.searchParams.get('placeId') || '').trim();
+        const store = loadStore();
+        const apiKey = store.settings.googleMapsApiKey;
+        if (!placeId || !apiKey) {
+          return sendJson(res, 400, { ok: false, error: 'Missing placeId or Google Maps API key' });
+        }
+        const dUrl = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(placeId)}&fields=formatted_address,geometry&key=${encodeURIComponent(apiKey)}`;
+        const dData = await fetchJsonUrl(dUrl);
+        if (dData.status === 'OK' && dData.result && dData.result.geometry) {
+          return sendJson(res, 200, {
+            ok: true,
+            fullAddress: dData.result.formatted_address,
+            lat: dData.result.geometry.location.lat,
+            lng: dData.result.geometry.location.lng
+          });
+        }
+        return sendJson(res, 400, { ok: false, error: 'Could not resolve place details' });
+      }
+
       if (req.method === 'POST' && urlPath === '/api/live-eta') {
         const body = await readBody(req);
         const points = Array.isArray(body.points) ? body.points : [];
