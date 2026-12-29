@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="iskBg" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff5733"/>
+      <stop offset="50%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+    <linearGradient id="iskShine" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="108" height="108" rx="28" fill="url(#iskBg)"/>
+  <rect x="6" y="6" width="108" height="108" rx="28" fill="url(#iskShine)" stroke="rgba(255,255,255,0.45)" stroke-width="2"/>
+  <!-- Stylized Route Pin + I/K Geometric Mark -->
+  <path d="M60 22C44.5 22 32 34.3 32 49.5C32 69 60 96 60 96C60 96 88 69 88 49.5C88 34.3 75.5 22 60 22Z" fill="rgba(255,255,255,0.18)" stroke="#ffffff" stroke-width="4.5" stroke-linejoin="round"/>
+  <path d="M49 40V60M60 40L51 50L61 60M70 40V60" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="70" cy="34" r="3.5" fill="#ff5733" stroke="#ffffff" stroke-width="2"/>
+</svg>
