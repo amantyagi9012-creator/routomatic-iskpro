@@ -61,12 +61,20 @@ function loadStore() {
   try {
     const raw = fs.readFileSync(DATA_FILE, 'utf8');
     const parsed = JSON.parse(raw);
+    const mergedSettings = { ...DEFAULT_DATA.settings };
+    if (parsed.settings) {
+      for (const [k, v] of Object.entries(parsed.settings)) {
+        if (v !== '' && v !== null && v !== undefined) {
+          mergedSettings[k] = v;
+        }
+      }
+    }
     return {
       ...DEFAULT_DATA,
       ...parsed,
       admin: { ...DEFAULT_DATA.admin, ...(parsed.admin || {}) },
       company: { ...DEFAULT_DATA.company, ...(parsed.company || {}) },
-      settings: { ...DEFAULT_DATA.settings, ...(parsed.settings || {}) },
+      settings: mergedSettings,
       employees: Array.isArray(parsed.employees) ? parsed.employees : [],
       savedPlans: Array.isArray(parsed.savedPlans) ? parsed.savedPlans : []
     };
@@ -180,41 +188,58 @@ async function deliverOtpToMobile(store, code) {
 
   // 1. Fast2SMS (India +91 SMS)
   if (s.fast2smsApiKey) {
-    const resp = await postJsonUrl(
-      'https://www.fast2sms.com/dev/bulkV2',
-      { route: 'otp', variables_values: code, numbers: mobile10 },
-      { authorization: s.fast2smsApiKey }
-    );
-    if (resp.status >= 200 && resp.status < 300) return { channel: 'Fast2SMS' };
+    try {
+      const resp = await postJsonUrl(
+        'https://www.fast2sms.com/dev/bulkV2',
+        { route: 'otp', variables_values: code, numbers: mobile10 },
+        { authorization: s.fast2smsApiKey }
+      );
+      const parsed = JSON.parse(resp.body || '{}');
+      if (resp.status >= 200 && resp.status < 300 && parsed.return === true) {
+        return { channel: 'Fast2SMS' };
+      }
+    } catch {}
   }
 
   // 2. Telegram Bot (Free, Instant)
   if (s.telegramBotToken && s.telegramChatId) {
-    const resp = await postJsonUrl(
-      `https://api.telegram.org/bot${s.telegramBotToken}/sendMessage`,
-      { chat_id: s.telegramChatId, text: msg }
-    );
-    if (resp.status >= 200 && resp.status < 300) return { channel: 'Telegram' };
+    try {
+      const resp = await postJsonUrl(
+        `https://api.telegram.org/bot${s.telegramBotToken}/sendMessage`,
+        { chat_id: s.telegramChatId, text: msg }
+      );
+      const parsed = JSON.parse(resp.body || '{}');
+      if (resp.status >= 200 && resp.status < 300 && parsed.ok === true) {
+        return { channel: 'Telegram' };
+      }
+    } catch {}
   }
 
-  // 3. ntfy.sh (100% Free Mobile Push Notification)
-  if (s.ntfyTopic) {
-    const resp = await postJsonUrl(
-      `https://ntfy.sh/${encodeURIComponent(s.ntfyTopic)}`,
-      msg,
-      { 'Content-Type': 'text/plain', Title: 'ISKPRO Admin OTP', Priority: 'high' }
-    );
-    if (resp.status >= 200 && resp.status < 300) return { channel: 'ntfy Mobile Push' };
-  }
-
-  // 4. TextBelt SMS (1 free/day or paid key)
+  // 3. TextBelt SMS (try configured key first)
   if (s.textbeltKey) {
-    const resp = await postJsonUrl('https://textbelt.com/text', {
-      phone: store.admin.mobile,
-      message: msg,
-      key: s.textbeltKey
-    });
-    if (resp.status >= 200 && resp.status < 300) return { channel: 'TextBelt SMS' };
+    try {
+      const resp = await postJsonUrl('https://textbelt.com/text', {
+        phone: store.admin.mobile,
+        message: msg,
+        key: s.textbeltKey
+      });
+      const parsed = JSON.parse(resp.body || '{}');
+      if (resp.status >= 200 && resp.status < 300 && parsed.success === true) {
+        return { channel: 'TextBelt SMS' };
+      }
+    } catch {}
+  }
+
+  // 4. ntfy.sh (100% Free Mobile Push Notification fallback)
+  if (s.ntfyTopic) {
+    try {
+      const resp = await postJsonUrl(
+        `https://ntfy.sh/${encodeURIComponent(s.ntfyTopic)}`,
+        msg,
+        { 'Content-Type': 'text/plain', Title: 'ISKPRO Admin OTP', Priority: 'high' }
+      );
+      if (resp.status >= 200 && resp.status < 300) return { channel: 'ntfy Mobile Push' };
+    } catch {}
   }
 
   return null;
