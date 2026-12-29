@@ -633,37 +633,42 @@
 
   function allocateCapacities(totalEmployees, strategy) {
     if (totalEmployees === 0) return [];
+    const CAB_5 = { vehicleType: 5, empCapacity: 4 };
+    const CAB_7 = { vehicleType: 7, empCapacity: 6 };
+
     if (strategy === 'custom') {
       const c5 = Math.max(0, parseInt($('custom5Count').value || '0', 10));
       const c7 = Math.max(0, parseInt($('custom7Count').value || '0', 10));
       const caps = [];
-      for (let i = 0; i < c7; i++) caps.push(7);
-      for (let i = 0; i < c5; i++) caps.push(5);
+      for (let i = 0; i < c7; i++) caps.push({ ...CAB_7 });
+      for (let i = 0; i < c5; i++) caps.push({ ...CAB_5 });
       return caps;
     }
     if (strategy === 'prefer7') {
       const caps = [];
       let rem = totalEmployees;
       while (rem > 0) {
-        if (rem <= 5 && caps.length > 0) {
-          caps.push(5);
+        if (rem <= 4 && caps.length > 0) {
+          caps.push({ ...CAB_5 });
           rem = 0;
         } else {
-          caps.push(7);
-          rem -= 7;
+          caps.push({ ...CAB_7 });
+          rem -= 6;
         }
       }
       return caps;
     }
     if (strategy === 'prefer5') {
-      return Array(Math.ceil(totalEmployees / 5)).fill(5);
+      const count = Math.ceil(totalEmployees / 4);
+      return Array.from({ length: count }, () => ({ ...CAB_5 }));
     }
+    // 'auto': Find (n7, n5) where 6*n7 + 4*n5 >= totalEmployees
     let best = null;
-    const max7 = Math.ceil(totalEmployees / 7) + 1;
+    const max7 = Math.ceil(totalEmployees / 6) + 1;
     for (let n7 = 0; n7 <= max7; n7++) {
-      const rem = Math.max(0, totalEmployees - n7 * 7);
-      const n5 = Math.ceil(rem / 5);
-      const totalCap = n7 * 7 + n5 * 5;
+      const rem = Math.max(0, totalEmployees - n7 * 6);
+      const n5 = Math.ceil(rem / 4);
+      const totalCap = n7 * 6 + n5 * 4;
       if (totalCap >= totalEmployees) {
         const vehicles = n7 + n5;
         const waste = totalCap - totalEmployees;
@@ -673,8 +678,8 @@
       }
     }
     const caps = [];
-    for (let i = 0; i < best.n7; i++) caps.push(7);
-    for (let i = 0; i < best.n5; i++) caps.push(5);
+    for (let i = 0; i < best.n7; i++) caps.push({ ...CAB_7 });
+    for (let i = 0; i < best.n5; i++) caps.push({ ...CAB_5 });
     return caps;
   }
 
@@ -740,9 +745,9 @@
   function buildRoutesForMode(eligible, mode, strategy) {
     if (!eligible.length) return [];
     const capacities = allocateCapacities(eligible.length, strategy);
-    const totalCap = capacities.reduce((a, b) => a + b, 0);
+    const totalCap = capacities.reduce((a, b) => a + b.empCapacity, 0);
     if (totalCap < eligible.length) {
-      showToast(`Warning: Custom fleet (${totalCap} seats) is smaller than ${eligible.length} ${mode} employees`);
+      showToast(`Warning: Custom fleet (${totalCap} emp seats) is smaller than ${eligible.length} ${mode} employees`);
     }
 
     const hub = state.company;
@@ -756,15 +761,16 @@
     let cursor = 0;
     capacities.forEach((cap, idx) => {
       if (cursor >= sorted.length) return;
-      const chunk = sorted.slice(cursor, cursor + cap);
-      cursor += cap;
+      const chunk = sorted.slice(cursor, cursor + cap.empCapacity);
+      cursor += cap.empCapacity;
       const ordered = optimizeStopOrder(chunk, hub, mode);
       const distanceKm = calcRouteDistance(ordered, hub, mode);
       const estMins = Math.round((distanceKm / 28) * 60) + ordered.length * 2;
       routes.push({
         mode,
         cabNumber: idx + 1,
-        capacity: cap,
+        vehicleType: cap.vehicleType,
+        capacity: cap.empCapacity,
         color: ROUTE_COLORS[idx % ROUTE_COLORS.length],
         stops: ordered,
         distanceKm: Number(distanceKm.toFixed(1)),
@@ -882,7 +888,7 @@
           rows.push(
             excelRow([
               excelCell(`Cab #${r.cabNumber}`),
-              excelCell(`${r.capacity}-Seater`),
+              excelCell(`${r.vehicleType || r.capacity}-Seater (Max ${r.capacity} Emp)`),
               excelCell(idx + 1, 'Number'),
               excelCell(s.name),
               excelCell(s.empCode || ''),
@@ -970,7 +976,7 @@
           .map(
             (r) => `
           <div style="border:1px solid #cbd5e1;border-radius:8px;padding:12px;margin-bottom:12px;page-break-inside:avoid;">
-            <h3 style="margin:0 0 6px 0;">Cab #${r.cabNumber} — ${r.capacity}-Seater (${r.stops.length}/${r.capacity} Seats) | ~${r.distanceKm} km | Live ETA: ~${r.estMins} mins (Drop: ${r.finalEta || ''})</h3>
+            <h3 style="margin:0 0 6px 0;">Cab #${r.cabNumber} — ${r.vehicleType || r.capacity}-Seater (${r.stops.length}/${r.capacity} Emp Seats) | ~${r.distanceKm} km | Live ETA: ~${r.estMins} mins (Drop: ${r.finalEta || ''})</h3>
             <ol style="margin:6px 0 0 20px;line-height:1.55;">
               ${mode === 'dropoff' ? `<li><strong>[START] ${escapeHtml(state.company.name)}</strong> — ${escapeHtml(state.company.address)}</li>` : ''}
               ${r.stops.map((s, idx) => `<li><strong>${escapeHtml(s.name)}</strong> (${escapeHtml(s.empCode || 'Staff')}) — ${escapeHtml(s.address)} <strong>[ETA: ${r.stopEtas && r.stopEtas[idx] ? r.stopEtas[idx] : ''}]</strong></li>`).join('')}
@@ -1123,13 +1129,13 @@
         <div class="cab-title">
           <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${route.color};"></span>
           ${modeLabel} Cab #${route.cabNumber}
-          <span class="seat-pill cab-${route.capacity}">${route.capacity}-Seater</span>
+          <span class="seat-pill cab-${route.vehicleType || route.capacity}">${route.vehicleType || route.capacity}-Seater</span>
         </div>
         <span class="traffic-badge ${trafficClass(route.trafficLevel)}">🚦 ${escapeHtml(route.trafficLevel || 'Moderate')}</span>
       </div>
       <div class="occupancy-bar"><div class="occupancy-fill" style="width:${pct}%;background:${route.color};"></div></div>
       <div class="route-stats">
-        <span>📏 ~${route.distanceKm} km • 📍 ${route.stops.length}/${route.capacity} seats</span>
+        <span>📏 ~${route.distanceKm} km • 📍 ${route.stops.length}/${route.capacity} emp seats</span>
         <span>⏱️ ~${route.estMins}m (Drop: <strong>${route.finalEta || ''}</strong>)</span>
       </div>
       <ul class="stop-list">${stopsHtml.join('')}</ul>
@@ -1225,7 +1231,7 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'legend-item';
-        btn.innerHTML = `<span class="legend-dot" style="background:${route.color};"></span> ${route.mode === 'pickup' ? 'Pick' : 'Drop'} #${route.cabNumber} (${route.capacity}S)`;
+        btn.innerHTML = `<span class="legend-dot" style="background:${route.color};"></span> ${route.mode === 'pickup' ? 'Pick' : 'Drop'} #${route.cabNumber} (${route.vehicleType || route.capacity}S)`;
         btn.addEventListener('click', () => focusCabOnMap(route));
         legend.appendChild(btn);
       });
@@ -1295,7 +1301,7 @@
           const eta = route.stopEtas && route.stopEtas[i] ? `<br/>ETA: <strong>${route.stopEtas[i]}</strong>` : '';
           const marker = L.marker([s.lat, s.lng], { icon: pinIcon })
             .bindPopup(
-              `<strong>${route.mode === 'pickup' ? 'Evening Pick-Up' : 'Morning Drop-Off'} Cab #${route.cabNumber} (${route.capacity}-Seater) — Stop ${i + 1}</strong><br/>${escapeHtml(s.name)}<br/>${escapeHtml(s.address)}${eta}`
+              `<strong>${route.mode === 'pickup' ? 'Evening Pick-Up' : 'Morning Drop-Off'} Cab #${route.cabNumber} (${route.vehicleType || route.capacity}-Seater) — Stop ${i + 1}</strong><br/>${escapeHtml(s.name)}<br/>${escapeHtml(s.address)}${eta}`
             )
             .addTo(markersLayer);
           const el = marker.getElement();
