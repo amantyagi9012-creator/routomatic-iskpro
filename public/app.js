@@ -321,11 +321,32 @@
 
   $('centerMapBtn').addEventListener('click', fitMapToAll);
 
+  function setMobileView(view) {
+    const shell = $('appShell');
+    document.querySelectorAll('.mnav-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.mview === view);
+    });
+    if (view === 'map') {
+      shell.classList.add('mobile-map-active');
+      if (map) setTimeout(() => map.invalidateSize(), 120);
+    } else {
+      shell.classList.remove('mobile-map-active');
+      const tabId = view === 'routes' ? 'routesTab' : 'employeesTab';
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabId));
+      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === tabId));
+    }
+  }
+
+  document.querySelectorAll('.mnav-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setMobileView(btn.dataset.mview));
+  });
+
   function startMapPick(target) {
     state.mapPickTarget = target;
     $('mapPickBanner').classList.remove('hidden');
     if (target === 'company') $('settingsModal').classList.add('hidden');
     if (target === 'employee') $('employeeModal').classList.add('hidden');
+    if (window.innerWidth <= 960) setMobileView('map');
   }
 
   function stopMapPick() {
@@ -1064,7 +1085,8 @@
       `;
 
       card.querySelector('.locate-btn').addEventListener('click', () => {
-        if (map) map.setView([emp.lat, emp.lng], 15);
+        if (window.innerWidth <= 960) setMobileView('map');
+        if (map) setTimeout(() => map.setView([emp.lat, emp.lng], 15), 140);
       });
       card.querySelector('.edit-btn').addEventListener('click', () => openEmployeeModal(emp));
       card.querySelector('.toggle-btn').addEventListener('click', async () => {
@@ -1089,13 +1111,14 @@
 
   function focusCabOnMap(route) {
     if (!map) return;
+    if (window.innerWidth <= 960) setMobileView('map');
     if (state.tripMode !== route.mode) {
       state.tripMode = route.mode;
       syncModeButtons();
       renderMap();
     }
     const pts = [[state.company.lat, state.company.lng], ...route.stops.map((s) => [s.lat, s.lng])];
-    map.fitBounds(pts, { padding: [50, 50], maxZoom: 15 });
+    setTimeout(() => map.fitBounds(pts, { padding: [50, 50], maxZoom: 15 }), 140);
   }
 
   function trafficClass(level) {
