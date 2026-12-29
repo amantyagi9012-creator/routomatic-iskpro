@@ -42,7 +42,7 @@
       <form id="loginForm" class="login-form">
         <div class="form-group">
           <label for="loginUsername">Admin Mobile or Username</label>
-          <input type="text" id="loginUsername" value="+91-8077483002" placeholder="+91-8077483002 or admin" autocomplete="username" required />
+          <input type="text" id="loginUsername" placeholder="Enter mobile number or username" autocomplete="username" required />
         </div>
         <div class="form-group">
           <label for="loginPassword">Admin Password</label>
@@ -60,22 +60,16 @@
         <div id="otpPhoneStep" class="stack-form">
           <div class="form-group">
             <label for="otpMobileInput">Admin Mobile Number</label>
-            <input type="tel" id="otpMobileInput" value="+91-8077483002" placeholder="+91-8077483002" required />
+            <input type="tel" id="otpMobileInput" placeholder="+91-XXXXXXXXXX" required />
           </div>
           <div id="otpPhoneError" class="error-banner hidden"></div>
-          <button type="button" id="sendOtpBtn" class="btn btn-primary btn-full btn-lg">Send Free 6-Digit OTP</button>
+          <button type="button" id="sendOtpBtn" class="btn btn-primary btn-full btn-lg">Send 6-Digit OTP to Mobile</button>
         </div>
 
         <div id="otpTwofoldStep" class="tf-wrap hidden" data-state="idle">
           <div class="tf-head">
             <div class="tf-title">Enter verification code</div>
-            <div class="tf-dest" id="tfDest">Sent to +91-8077483002</div>
-          </div>
-
-          <div id="freeOtpBanner" class="free-otp-banner hidden">
-            <span>Free OTP Code:</span>
-            <strong id="freeOtpCodeText">------</strong>
-            <button type="button" id="autoFillOtpBtn" class="btn btn-secondary btn-sm">Auto-Fill</button>
+            <div class="tf-dest" id="tfDest">Sent to your mobile</div>
           </div>
 
           <div class="tf-field" id="tfField">
@@ -110,10 +104,6 @@
             <button type="button" id="tfChangeNumBtn" class="btn btn-ghost btn-sm">Change Number</button>
           </div>
         </div>
-      </div>
-
-      <div class="login-hint">
-        Admin: <code>+91-8077483002</code> / <code>admin</code> • Default Password: <code>iskpro@2026</code>
       </div>
     </div>
   </div>
@@ -448,6 +438,38 @@
         </section>
 
         <section class="settings-section">
+          <h3>📱 Mobile OTP Delivery (Free ntfy / Telegram / SMS)</h3>
+          <form id="otpSettingsForm" class="stack-form">
+            <div class="form-group">
+              <label for="ntfyTopic">ntfy.sh Topic (100% Free Mobile App Push)</label>
+              <input type="text" id="ntfyTopic" placeholder="e.g. iskpro-otp-8077483002" />
+              <span class="hint-text">Install free ntfy app on Android/iOS &amp; subscribe to this private topic.</span>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="telegramBotToken">Telegram Bot Token (Free)</label>
+                <input type="password" id="telegramBotToken" placeholder="Optional" />
+              </div>
+              <div class="form-group">
+                <label for="telegramChatId">Telegram Chat ID</label>
+                <input type="text" id="telegramChatId" placeholder="Optional" />
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="fast2smsApiKey">Fast2SMS API Key (India SMS)</label>
+                <input type="password" id="fast2smsApiKey" placeholder="Optional" />
+              </div>
+              <div class="form-group">
+                <label for="textbeltKey">TextBelt Key (1 free/day: textbelt)</label>
+                <input type="password" id="textbeltKey" placeholder="Optional" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-secondary btn-sm">Save Mobile OTP Settings</button>
+          </form>
+        </section>
+
+        <section class="settings-section">
           <h3>🔐 Change Admin Password</h3>
           <form id="passwordForm" class="stack-form">
             <div class="form-row-2">
@@ -471,6 +493,6 @@
   <div id="printArea" class="print-only"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
