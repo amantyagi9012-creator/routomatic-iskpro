@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <!-- Single Admin Login Screen -->
@@ -33,78 +33,22 @@
         </div>
       </div>
 
-      <div class="auth-mode-switch" role="group" aria-label="Login Method">
-        <button type="button" id="authPwdTab" class="auth-tab active">Password Login</button>
-        <button type="button" id="authOtpTab" class="auth-tab">OTP Login (Twofold)</button>
-      </div>
-
       <!-- Password Login Form -->
       <form id="loginForm" class="login-form">
         <div class="form-group">
-          <label for="loginUsername">Admin Mobile or Username</label>
-          <input type="text" id="loginUsername" placeholder="Enter mobile number or username" autocomplete="username" required />
+          <label for="loginUsername">Admin ID</label>
+          <input type="text" id="loginUsername" placeholder="Enter Admin ID" autocomplete="username" required />
         </div>
         <div class="form-group">
-          <label for="loginPassword">Admin Password</label>
+          <label for="loginPassword">Password</label>
           <div class="input-with-btn">
-            <input type="password" id="loginPassword" placeholder="Enter admin password" autocomplete="current-password" required />
+            <input type="password" id="loginPassword" placeholder="Enter password" autocomplete="current-password" required />
             <button type="button" id="togglePwdBtn" class="btn btn-secondary btn-sm" title="Show/Hide Password">👁️</button>
           </div>
         </div>
         <div id="loginError" class="error-banner hidden"></div>
         <button type="submit" class="btn btn-primary btn-full btn-lg">Sign In to Fleet Command</button>
       </form>
-
-      <!-- OTP Twofold Login Panel -->
-      <div id="otpLoginPanel" class="login-form hidden">
-        <div id="otpPhoneStep" class="stack-form">
-          <div class="form-group">
-            <label for="otpMobileInput">Admin Mobile Number</label>
-            <input type="tel" id="otpMobileInput" placeholder="+91-XXXXXXXXXX" required />
-          </div>
-          <div id="otpPhoneError" class="error-banner hidden"></div>
-          <button type="button" id="sendOtpBtn" class="btn btn-primary btn-full btn-lg">Send 6-Digit OTP to Mobile</button>
-        </div>
-
-        <div id="otpTwofoldStep" class="tf-wrap hidden" data-state="idle">
-          <div class="tf-head">
-            <div class="tf-title">Enter verification code</div>
-            <div class="tf-dest" id="tfDest">Sent to your mobile</div>
-          </div>
-
-          <div class="tf-field" id="tfField">
-            <input
-              type="text"
-              id="tfInput"
-              class="tf-real-input"
-              inputmode="numeric"
-              autocomplete="one-time-code"
-              maxlength="6"
-              aria-label="6-digit verification code"
-            />
-            <div class="tf-box" id="tfBox">
-              <div class="tf-half" id="tfLeft">
-                <span></span><span></span><span></span>
-              </div>
-              <div class="tf-dash" id="tfDash">·</div>
-              <div class="tf-half" id="tfRight">
-                <span></span><span></span><span></span>
-              </div>
-              <div class="tf-check" id="tfCheck" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-              </div>
-              <div class="tf-bang" id="tfBang" aria-hidden="true">!</div>
-            </div>
-          </div>
-
-          <div class="tf-status" id="tfStatus" role="status" aria-live="polite">Type or paste 6-digit code</div>
-
-          <div class="tf-actions">
-            <button type="button" id="tfResendBtn" class="btn btn-ghost btn-sm" disabled>Resend in 30s</button>
-            <button type="button" id="tfChangeNumBtn" class="btn btn-ghost btn-sm">Change Number</button>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -438,38 +382,6 @@
         </section>
 
         <section class="settings-section">
-          <h3>📱 Mobile OTP Delivery (Free ntfy / Telegram / SMS)</h3>
-          <form id="otpSettingsForm" class="stack-form">
-            <div class="form-group">
-              <label for="ntfyTopic">ntfy.sh Topic (100% Free Mobile App Push)</label>
-              <input type="text" id="ntfyTopic" placeholder="e.g. iskpro-otp-8077483002" />
-              <span class="hint-text">Install free ntfy app on Android/iOS &amp; subscribe to this private topic.</span>
-            </div>
-            <div class="form-row-2">
-              <div class="form-group">
-                <label for="telegramBotToken">Telegram Bot Token (Free)</label>
-                <input type="password" id="telegramBotToken" placeholder="Optional" />
-              </div>
-              <div class="form-group">
-                <label for="telegramChatId">Telegram Chat ID</label>
-                <input type="text" id="telegramChatId" placeholder="Optional" />
-              </div>
-            </div>
-            <div class="form-row-2">
-              <div class="form-group">
-                <label for="fast2smsApiKey">Fast2SMS API Key (India SMS)</label>
-                <input type="password" id="fast2smsApiKey" placeholder="Optional" />
-              </div>
-              <div class="form-group">
-                <label for="textbeltKey">TextBelt Key (1 free/day: textbelt)</label>
-                <input type="password" id="textbeltKey" placeholder="Optional" />
-              </div>
-            </div>
-            <button type="submit" class="btn btn-secondary btn-sm">Save Mobile OTP Settings</button>
-          </form>
-        </section>
-
-        <section class="settings-section">
           <h3>🔐 Change Admin Password</h3>
           <form id="passwordForm" class="stack-form">
             <div class="form-row-2">
@@ -493,6 +405,6 @@
   <div id="printArea" class="print-only"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>
