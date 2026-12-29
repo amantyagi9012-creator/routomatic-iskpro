@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="description" content="Routomatic ISKPRO — Night Shift Pick & Drop Route Planner for ISKPRO Private Limited with 5-Seater & 7-Seater Cab Optimization, Live Google Maps Traffic, 5-Min Auto ETA & Excel Reports." />
-  <meta name="theme-color" content="#111210" />
+  <meta name="theme-color" content="#3b1d7a" />
   <meta property="og:title" content="Routomatic ISKPRO — Fleet Command Center" />
   <meta property="og:description" content="Night Shift 5-Seater & 7-Seater Pick & Drop Route Planner with Live Google Maps Traffic & Excel Reports." />
   <meta property="og:type" content="website" />
@@ -14,20 +14,19 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body>
   <!-- Single Admin Login Screen -->
   <div id="loginScreen" class="login-overlay">
     <div class="login-bg-grid"></div>
     <div class="login-card">
-      <div class="login-brand">
-        <div class="brand-icon">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z"/><circle cx="12" cy="10" r="3"/></svg>
-        </div>
-        <div>
+      <div class="login-hero-logo">
+        <img src="/iskpro-logo.svg" alt="ISKPRO Logo" class="iskpro-hero-img" />
+        <div class="iskpro-hero-text">
+          <span class="hero-pill">ISKPRO PRIVATE LIMITED</span>
           <h1>Routomatic ISKPRO</h1>
-          <p>ISKPRO Private Limited • Night Shift Fleet Command</p>
+          <p>Night Shift Fleet &amp; Route Command</p>
         </div>
       </div>
 
@@ -58,9 +57,7 @@
     <!-- Top Header -->
     <header class="topbar">
       <div class="topbar-left">
-        <div class="brand-icon small">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z"/><circle cx="12" cy="10" r="3"/></svg>
-        </div>
+        <img src="/iskpro-logo.svg" alt="ISKPRO" class="brand-logo-img" />
         <div>
           <div class="topbar-title">Routomatic ISKPRO <span class="shift-tag">Night Shift</span></div>
           <button type="button" id="hubQuickBtn" class="topbar-hub-pill" title="Click to edit Company Hub">
@@ -406,6 +403,6 @@
   <div id="printArea" class="print-only"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
