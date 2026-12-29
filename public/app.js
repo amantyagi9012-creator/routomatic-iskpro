@@ -62,10 +62,161 @@
     return data;
   }
 
-  // --- Auth ---
+  // --- Auth (Password + OTP Twofold) ---
   $('togglePwdBtn').addEventListener('click', () => {
     const pwd = $('loginPassword');
     pwd.type = pwd.type === 'password' ? 'text' : 'password';
+  });
+
+  $('authPwdTab').addEventListener('click', () => {
+    $('authPwdTab').classList.add('active');
+    $('authOtpTab').classList.remove('active');
+    $('loginForm').classList.remove('hidden');
+    $('otpLoginPanel').classList.add('hidden');
+  });
+
+  $('authOtpTab').addEventListener('click', () => {
+    $('authOtpTab').classList.add('active');
+    $('authPwdTab').classList.remove('active');
+    $('loginForm').classList.add('hidden');
+    $('otpLoginPanel').classList.remove('hidden');
+  });
+
+  // OTP Twofold Controller
+  let otpResendTimer = null;
+  let lastFreeOtp = '';
+
+  function startOtpResendCountdown(seconds = 30) {
+    clearInterval(otpResendTimer);
+    let rem = seconds;
+    const btn = $('tfResendBtn');
+    btn.disabled = true;
+    btn.textContent = `Resend in ${rem}s`;
+    otpResendTimer = setInterval(() => {
+      rem -= 1;
+      if (rem <= 0) {
+        clearInterval(otpResendTimer);
+        btn.disabled = false;
+        btn.textContent = 'Resend OTP';
+      } else {
+        btn.textContent = `Resend in ${rem}s`;
+      }
+    }, 1000);
+  }
+
+  function renderTwofoldDigits(val) {
+    const leftSpans = $('tfLeft').querySelectorAll('span');
+    const rightSpans = $('tfRight').querySelectorAll('span');
+    for (let i = 0; i < 3; i++) {
+      const ch = val[i] || '';
+      leftSpans[i].textContent = ch;
+      leftSpans[i].classList.toggle('filled', Boolean(ch));
+    }
+    for (let i = 0; i < 3; i++) {
+      const ch = val[i + 3] || '';
+      rightSpans[i].textContent = ch;
+      rightSpans[i].classList.toggle('filled', Boolean(ch));
+    }
+  }
+
+  async function requestFreeOtp(isResend = false) {
+    const errEl = $('otpPhoneError');
+    errEl.classList.add('hidden');
+    const mobile = $('otpMobileInput').value.trim();
+    try {
+      const endpoint = isResend ? '/api/otp/resend' : '/api/otp/send';
+      const data = await api(endpoint, {
+        method: 'POST',
+        body: JSON.stringify({ mobile })
+      });
+      lastFreeOtp = data.freeOtp || '';
+      $('otpPhoneStep').classList.add('hidden');
+      $('otpTwofoldStep').classList.remove('hidden');
+      $('otpTwofoldStep').dataset.state = 'idle';
+      $('tfDest').textContent = `Sent to ${data.destination}`;
+      $('tfStatus').className = 'tf-status';
+      $('tfStatus').textContent = 'Type or paste 6-digit code';
+      $('tfInput').value = '';
+      renderTwofoldDigits('');
+      if (lastFreeOtp) {
+        $('freeOtpCodeText').textContent = lastFreeOtp;
+        $('freeOtpBanner').classList.remove('hidden');
+      }
+      startOtpResendCountdown(data.resendAfter || 30);
+      setTimeout(() => $('tfInput').focus(), 80);
+    } catch (err) {
+      errEl.textContent = err.message;
+      errEl.classList.remove('hidden');
+    }
+  }
+
+  $('sendOtpBtn').addEventListener('click', () => requestFreeOtp(false));
+  $('tfResendBtn').addEventListener('click', () => requestFreeOtp(true));
+  $('tfChangeNumBtn').addEventListener('click', () => {
+    clearInterval(otpResendTimer);
+    $('otpTwofoldStep').classList.add('hidden');
+    $('otpPhoneStep').classList.remove('hidden');
+  });
+
+  $('autoFillOtpBtn').addEventListener('click', () => {
+    if (!lastFreeOtp) return;
+    $('tfInput').value = lastFreeOtp;
+    $('tfInput').dispatchEvent(new Event('input'));
+  });
+
+  $('tfInput').addEventListener('input', async (e) => {
+    const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+    e.target.value = digits;
+    renderTwofoldDigits(digits);
+
+    if (digits.length === 6) {
+      const wrap = $('otpTwofoldStep');
+      const status = $('tfStatus');
+      wrap.dataset.state = 'checking';
+      status.className = 'tf-status';
+      status.textContent = 'Checking code...';
+      try {
+        const res = await api('/api/otp/verify', {
+          method: 'POST',
+          body: JSON.stringify({
+            mobile: $('otpMobileInput').value.trim(),
+            code: digits
+          })
+        });
+        if (res.ok && res.token) {
+          wrap.dataset.state = 'ok';
+          status.className = 'tf-status ok';
+          status.textContent = 'Verified! Signing in...';
+          state.token = res.token;
+          localStorage.setItem('routomatic_token', res.token);
+          setTimeout(async () => {
+            await loadAppState();
+            $('loginScreen').classList.add('hidden');
+            $('appShell').classList.remove('hidden');
+            initMap();
+            renderAll();
+            fitMapToAll();
+            startLiveSyncTimer();
+            showToast('Signed in via OTP Twofold!');
+          }, 650);
+        } else {
+          wrap.dataset.state = 'err';
+          status.className = 'tf-status err';
+          status.innerHTML = `<del>${digits.slice(0, 3)}·${digits.slice(3)}</del> — ${res.error || `Wrong code (${res.attemptsLeft} tries left)`}`;
+          setTimeout(() => {
+            if (wrap.dataset.state === 'err') {
+              wrap.dataset.state = 'idle';
+              $('tfInput').value = '';
+              renderTwofoldDigits('');
+            }
+          }, 1100);
+        }
+      } catch (err) {
+        wrap.dataset.state = 'err';
+        status.className = 'tf-status err';
+        status.textContent = err.message || "Couldn't check the code · Try again";
+      }
+    }
   });
 
   async function initAuth() {
