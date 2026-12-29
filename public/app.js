@@ -62,149 +62,10 @@
     return data;
   }
 
-  // --- Auth (Password + OTP Twofold) ---
+  // --- Auth ---
   $('togglePwdBtn').addEventListener('click', () => {
     const pwd = $('loginPassword');
     pwd.type = pwd.type === 'password' ? 'text' : 'password';
-  });
-
-  $('authPwdTab').addEventListener('click', () => {
-    $('authPwdTab').classList.add('active');
-    $('authOtpTab').classList.remove('active');
-    $('loginForm').classList.remove('hidden');
-    $('otpLoginPanel').classList.add('hidden');
-  });
-
-  $('authOtpTab').addEventListener('click', () => {
-    $('authOtpTab').classList.add('active');
-    $('authPwdTab').classList.remove('active');
-    $('loginForm').classList.add('hidden');
-    $('otpLoginPanel').classList.remove('hidden');
-  });
-
-  // OTP Twofold Controller
-  let otpResendTimer = null;
-
-  function startOtpResendCountdown(seconds = 30) {
-    clearInterval(otpResendTimer);
-    let rem = seconds;
-    const btn = $('tfResendBtn');
-    btn.disabled = true;
-    btn.textContent = `Resend in ${rem}s`;
-    otpResendTimer = setInterval(() => {
-      rem -= 1;
-      if (rem <= 0) {
-        clearInterval(otpResendTimer);
-        btn.disabled = false;
-        btn.textContent = 'Resend OTP';
-      } else {
-        btn.textContent = `Resend in ${rem}s`;
-      }
-    }, 1000);
-  }
-
-  function renderTwofoldDigits(val) {
-    const leftSpans = $('tfLeft').querySelectorAll('span');
-    const rightSpans = $('tfRight').querySelectorAll('span');
-    for (let i = 0; i < 3; i++) {
-      const ch = val[i] || '';
-      leftSpans[i].textContent = ch;
-      leftSpans[i].classList.toggle('filled', Boolean(ch));
-    }
-    for (let i = 0; i < 3; i++) {
-      const ch = val[i + 3] || '';
-      rightSpans[i].textContent = ch;
-      rightSpans[i].classList.toggle('filled', Boolean(ch));
-    }
-  }
-
-  async function requestFreeOtp(isResend = false) {
-    const errEl = $('otpPhoneError');
-    errEl.classList.add('hidden');
-    const mobile = $('otpMobileInput').value.trim();
-    try {
-      const endpoint = isResend ? '/api/otp/resend' : '/api/otp/send';
-      const data = await api(endpoint, {
-        method: 'POST',
-        body: JSON.stringify({ mobile })
-      });
-      $('otpPhoneStep').classList.add('hidden');
-      $('otpTwofoldStep').classList.remove('hidden');
-      $('otpTwofoldStep').dataset.state = 'idle';
-      $('tfDest').textContent = `Sent via ${data.channel || 'Mobile'} to ${data.destination}`;
-      $('tfStatus').className = 'tf-status';
-      $('tfStatus').textContent = 'Enter 6-digit code sent to your mobile';
-      $('tfInput').value = '';
-      renderTwofoldDigits('');
-      startOtpResendCountdown(data.resendAfter || 30);
-      setTimeout(() => $('tfInput').focus(), 80);
-    } catch (err) {
-      errEl.textContent = err.message;
-      errEl.classList.remove('hidden');
-    }
-  }
-
-  $('sendOtpBtn').addEventListener('click', () => requestFreeOtp(false));
-  $('tfResendBtn').addEventListener('click', () => requestFreeOtp(true));
-  $('tfChangeNumBtn').addEventListener('click', () => {
-    clearInterval(otpResendTimer);
-    $('otpTwofoldStep').classList.add('hidden');
-    $('otpPhoneStep').classList.remove('hidden');
-  });
-
-  $('tfInput').addEventListener('input', async (e) => {
-    const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
-    e.target.value = digits;
-    renderTwofoldDigits(digits);
-
-    if (digits.length === 6) {
-      const wrap = $('otpTwofoldStep');
-      const status = $('tfStatus');
-      wrap.dataset.state = 'checking';
-      status.className = 'tf-status';
-      status.textContent = 'Checking code...';
-      try {
-        const res = await api('/api/otp/verify', {
-          method: 'POST',
-          body: JSON.stringify({
-            mobile: $('otpMobileInput').value.trim(),
-            code: digits
-          })
-        });
-        if (res.ok && res.token) {
-          wrap.dataset.state = 'ok';
-          status.className = 'tf-status ok';
-          status.textContent = 'Verified! Signing in...';
-          state.token = res.token;
-          localStorage.setItem('routomatic_token', res.token);
-          setTimeout(async () => {
-            await loadAppState();
-            $('loginScreen').classList.add('hidden');
-            $('appShell').classList.remove('hidden');
-            initMap();
-            renderAll();
-            fitMapToAll();
-            startLiveSyncTimer();
-            showToast('Signed in via OTP Twofold!');
-          }, 650);
-        } else {
-          wrap.dataset.state = 'err';
-          status.className = 'tf-status err';
-          status.innerHTML = `<del>${digits.slice(0, 3)}·${digits.slice(3)}</del> — ${res.error || `Wrong code (${res.attemptsLeft} tries left)`}`;
-          setTimeout(() => {
-            if (wrap.dataset.state === 'err') {
-              wrap.dataset.state = 'idle';
-              $('tfInput').value = '';
-              renderTwofoldDigits('');
-            }
-          }, 1100);
-        }
-      } catch (err) {
-        wrap.dataset.state = 'err';
-        status.className = 'tf-status err';
-        status.textContent = err.message || "Couldn't check the code · Try again";
-      }
-    }
   });
 
   async function initAuth() {
@@ -1503,11 +1364,6 @@
     $('compLat').value = state.company.lat;
     $('compLng').value = state.company.lng;
     $('googleApiKey').value = state.settings.googleMapsApiKey || '';
-    $('ntfyTopic').value = state.settings.ntfyTopic || '';
-    $('telegramBotToken').value = state.settings.telegramBotToken || '';
-    $('telegramChatId').value = state.settings.telegramChatId || '';
-    $('fast2smsApiKey').value = state.settings.fast2smsApiKey || '';
-    $('textbeltKey').value = state.settings.textbeltKey || '';
     $('settingsModal').classList.remove('hidden');
   }
 
@@ -1552,26 +1408,6 @@
       if (state.generatedPlan.pickup.length || state.generatedPlan.dropoff.length) {
         await refreshLiveTrafficAndEtas(false);
       }
-    } catch (err) {
-      showToast(err.message);
-    }
-  });
-
-  $('otpSettingsForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    try {
-      const res = await api('/api/settings', {
-        method: 'PUT',
-        body: JSON.stringify({
-          ntfyTopic: $('ntfyTopic').value.trim(),
-          telegramBotToken: $('telegramBotToken').value.trim(),
-          telegramChatId: $('telegramChatId').value.trim(),
-          fast2smsApiKey: $('fast2smsApiKey').value.trim(),
-          textbeltKey: $('textbeltKey').value.trim()
-        })
-      });
-      state.settings = res.settings;
-      showToast('Mobile OTP delivery settings saved!');
     } catch (err) {
       showToast(err.message);
     }
