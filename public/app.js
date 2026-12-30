@@ -1,8 +1,8 @@
 // Routomatic ISKPRO - Night Shift Fleet Command
 (() => {
   const ROUTE_COLORS = [
-    '#c8f53c', '#38bdf8', '#fb923c', '#e879f9',
-    '#34d399', '#facc15', '#f472b6', '#60a5fa'
+    '#0f172a', '#991b1b', '#065f46', '#3730a3',
+    '#6b21a8', '#115e59', '#92400e', '#1f2937'
   ];
   const LIVE_REFRESH_SECONDS = 300; // 5 minutes
 
@@ -1384,25 +1384,23 @@
 
         L.polyline(pts, {
           color: route.color,
-          weight: 5,
-          opacity: 0.9
+          weight: 6,
+          opacity: 0.95
         }).addTo(routesLayer);
 
         route.stops.forEach((s, i) => {
           const pinIcon = L.divIcon({
-            className: 'emp-pin',
-            html: `${i + 1}`,
-            iconSize: [24, 24],
-            iconAnchor: [12, 12]
+            className: 'emp-stop-badge',
+            html: `<span class="stop-num" style="background:${route.color};">${i + 1}</span><span class="stop-name">${escapeHtml(s.name)}</span>`,
+            iconSize: null,
+            iconAnchor: [14, 14]
           });
           const eta = route.stopEtas && route.stopEtas[i] ? `<br/>ETA: <strong>${route.stopEtas[i]}</strong>` : '';
-          const marker = L.marker([s.lat, s.lng], { icon: pinIcon })
+          L.marker([s.lat, s.lng], { icon: pinIcon })
             .bindPopup(
               `<strong>${route.mode === 'pickup' ? 'Evening Pick-Up' : 'Morning Drop-Off'} Cab #${route.cabNumber} (${route.vehicleType || route.capacity}-Seater) — Stop ${i + 1}</strong><br/>${escapeHtml(s.name)}<br/>${escapeHtml(s.address)}${eta}`
             )
             .addTo(markersLayer);
-          const el = marker.getElement();
-          if (el) el.style.background = route.color;
         });
       });
     } else {
