@@ -8,6 +8,12 @@
 
   const state = {
     token: localStorage.getItem('routomatic_token') || '',
+    role: 'admin',
+    currentEmployee: null,
+    myTrips: [],
+    activeTrips: [],
+    activeSos: [],
+    allTrips: [],
     company: {
       name: 'ISKPRO Private Limited',
       address: 'Sector 62, Noida, Uttar Pradesh, India',
@@ -37,7 +43,11 @@
   let currentTileLayer = null;
   let markersLayer = null;
   let routesLayer = null;
+  let liveMarkersLayer = null;
   let syncIntervalId = null;
+  let adminLivePollId = null;
+  let empGpsPingId = null;
+  let empHistView = 'daily';
 
   const $ = (id) => document.getElementById(id);
 
@@ -68,25 +78,39 @@
     pwd.type = pwd.type === 'password' ? 'text' : 'password';
   });
 
-  async function initAuth() {
-    if (!state.token) {
-      $('loginScreen').classList.remove('hidden');
+  function enterAuthenticatedShell() {
+    $('loginScreen').classList.add('hidden');
+    if (state.role === 'employee') {
       $('appShell').classList.add('hidden');
-      return;
-    }
-    try {
-      await loadAppState();
-      $('loginScreen').classList.add('hidden');
+      $('employeeShell').classList.remove('hidden');
+      renderEmployeePortal();
+    } else {
+      $('employeeShell').classList.add('hidden');
       $('appShell').classList.remove('hidden');
       initMap();
       renderAll();
       fitMapToAll();
       startLiveSyncTimer();
+      startAdminLivePolling();
+    }
+  }
+
+  async function initAuth() {
+    if (!state.token) {
+      $('loginScreen').classList.remove('hidden');
+      $('appShell').classList.add('hidden');
+      $('employeeShell').classList.add('hidden');
+      return;
+    }
+    try {
+      await loadAppState();
+      enterAuthenticatedShell();
     } catch {
       state.token = '';
       localStorage.removeItem('routomatic_token');
       $('loginScreen').classList.remove('hidden');
       $('appShell').classList.add('hidden');
+      $('employeeShell').classList.add('hidden');
     }
   }
 
@@ -105,13 +129,8 @@
       state.token = data.token;
       localStorage.setItem('routomatic_token', data.token);
       await loadAppState();
-      $('loginScreen').classList.add('hidden');
-      $('appShell').classList.remove('hidden');
-      initMap();
-      renderAll();
-      fitMapToAll();
-      startLiveSyncTimer();
-      showToast('Welcome to Routomatic ISKPRO');
+      enterAuthenticatedShell();
+      showToast(state.role === 'employee' ? 'Welcome to Employee Portal' : 'Welcome to Routomatic ISKPRO');
     } catch (err) {
       errEl.textContent = err.message;
       errEl.classList.remove('hidden');
@@ -120,6 +139,8 @@
 
   function handleLogout() {
     if (syncIntervalId) clearInterval(syncIntervalId);
+    if (adminLivePollId) clearInterval(adminLivePollId);
+    if (empGpsPingId) clearInterval(empGpsPingId);
     if (state.token) {
       fetch('/api/logout', {
         method: 'POST',
@@ -129,17 +150,28 @@
     state.token = '';
     localStorage.removeItem('routomatic_token');
     $('appShell').classList.add('hidden');
+    $('employeeShell').classList.add('hidden');
     $('loginScreen').classList.remove('hidden');
     $('loginPassword').value = '';
   }
 
   $('logoutBtn').addEventListener('click', handleLogout);
+  $('empLogoutBtn').addEventListener('click', handleLogout);
 
   async function loadAppState() {
     const data = await api('/api/state');
+    state.role = data.role || 'admin';
     state.company = data.company;
+    if (state.role === 'employee') {
+      state.currentEmployee = data.employee;
+      state.myTrips = data.trips || [];
+      return;
+    }
     state.settings = data.settings;
     state.employees = data.employees;
+    state.allTrips = data.trips || [];
+    state.activeTrips = (data.trips || []).filter((t) => t.status === 'active');
+    state.activeSos = (data.sosAlerts || []).filter((a) => a.status === 'active');
     state.tripMode = data.settings.defaultMode || 'pickup';
     syncModeButtons();
   }
@@ -274,6 +306,7 @@
 
     markersLayer = L.layerGroup().addTo(map);
     routesLayer = L.layerGroup().addTo(map);
+    liveMarkersLayer = L.layerGroup().addTo(map);
 
     map.on('click', (e) => {
       if (!state.mapPickTarget) return;
@@ -331,7 +364,7 @@
       if (map) setTimeout(() => map.invalidateSize(), 120);
     } else {
       shell.classList.remove('mobile-map-active');
-      const tabId = view === 'routes' ? 'routesTab' : 'employeesTab';
+      const tabId = view === 'routes' ? 'routesTab' : view === 'live' ? 'liveTripsTab' : 'employeesTab';
       document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabId));
       document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === tabId));
     }
@@ -589,12 +622,36 @@
   });
 
   // --- Employee Modal & CRUD ---
+  function showGeneratedCreds(creds) {
+    if (!creds) return;
+    $('credEmpCode').textContent = creds.empCode;
+    $('credPassword').textContent = creds.password;
+    $('credsModal').classList.remove('hidden');
+  }
+
+  $('closeCredsBtn').addEventListener('click', () => $('credsModal').classList.add('hidden'));
+  $('copyCredsBtn').addEventListener('click', async () => {
+    const text = `Routomatic ISKPRO Login\nID: ${$('credEmpCode').textContent}\nPassword: ${$('credPassword').textContent}\nURL: ${window.location.origin}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Credentials copied to clipboard!');
+    } catch {
+      showToast('Copy failed; please copy manually.');
+    }
+  });
+
+  $('openHelpBtn').addEventListener('click', () => $('helpModal').classList.remove('hidden'));
+  $('empHelpBtn').addEventListener('click', () => $('helpModal').classList.remove('hidden'));
+  $('closeHelpBtn').addEventListener('click', () => $('helpModal').classList.add('hidden'));
+
   function openEmployeeModal(emp = null) {
     resetEmployeeForm();
     if (emp) {
       $('empEditId').value = emp.id;
       $('empName').value = emp.name;
       $('empCode').value = emp.empCode || '';
+      $('empPhone').value = emp.phone || '';
+      $('empPassword').value = '';
       $('empAddress').value = emp.address;
       $('empLat').value = emp.lat;
       $('empLng').value = emp.lng;
@@ -624,6 +681,8 @@
     const payload = {
       name: $('empName').value.trim(),
       empCode: $('empCode').value.trim(),
+      phone: $('empPhone').value.trim(),
+      password: $('empPassword').value.trim(),
       address: $('empAddress').value.trim(),
       lat: Number($('empLat').value),
       lng: Number($('empLng').value),
@@ -639,6 +698,7 @@
         const idx = state.employees.findIndex((x) => x.id === editId);
         if (idx !== -1) state.employees[idx] = res.employee;
         showToast('Employee updated');
+        closeEmployeeModal();
       } else {
         const res = await api('/api/employees', {
           method: 'POST',
@@ -646,8 +706,9 @@
         });
         state.employees.push(res.employee);
         showToast('Employee added');
+        closeEmployeeModal();
+        showGeneratedCreds(res.generatedCredentials);
       }
-      closeEmployeeModal();
       renderAll();
       fitMapToAll();
     } catch (err) {
@@ -1010,6 +1071,40 @@
       )
     ].join('');
 
+    const tripHistRows = [
+      excelRow([excelCell('Employee Trip History & Live Logs', 'String', 'Title')]),
+      excelRow([
+        excelCell('Employee ID', 'String', 'Header'),
+        excelCell('Employee Name', 'String', 'Header'),
+        excelCell('Direction', 'String', 'Header'),
+        excelCell('Scheduled Pick', 'String', 'Header'),
+        excelCell('Scheduled Drop', 'String', 'Header'),
+        excelCell('Trip Start Time', 'String', 'Header'),
+        excelCell('Drop Done Time', 'String', 'Header'),
+        excelCell('Duration (Min)', 'String', 'Header'),
+        excelCell('Pick-Up Location', 'String', 'Header'),
+        excelCell('Drop-Off Location', 'String', 'Header'),
+        excelCell('Status', 'String', 'Header'),
+        excelCell('SOS Triggered', 'String', 'Header')
+      ]),
+      ...(state.allTrips || []).map((t) =>
+        excelRow([
+          excelCell(t.empCode || ''),
+          excelCell(t.empName || ''),
+          excelCell(t.mode === 'pickup' ? 'Evening Pick-Up' : 'Morning Drop-Off'),
+          excelCell(t.scheduledPickupTime || ''),
+          excelCell(t.scheduledDropoffTime || ''),
+          excelCell(t.startTime ? new Date(t.startTime).toLocaleString() : ''),
+          excelCell(t.endTime ? new Date(t.endTime).toLocaleString() : ''),
+          excelCell(t.durationMin || 0, 'Number'),
+          excelCell(t.pickupLocation || ''),
+          excelCell(t.dropoffLocation || ''),
+          excelCell(t.status || ''),
+          excelCell(t.sosTriggered ? 'YES' : 'No')
+        ])
+      )
+    ].join('');
+
     const workbookXml = `<?xml version="1.0" encoding="UTF-8"?>
 <?mso-application progid="Excel.Sheet"?>
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
@@ -1024,6 +1119,7 @@
  <Worksheet ss:Name="Evening Pick-Up"><Table>${buildRouteSheetRows(pickup, 'Evening Pick-Up (To Office)')}</Table></Worksheet>
  <Worksheet ss:Name="Morning Drop-Off"><Table>${buildRouteSheetRows(dropoff, 'Morning Drop-Off (From Office)')}</Table></Worksheet>
  <Worksheet ss:Name="Employee Directory"><Table>${empRows}</Table></Worksheet>
+ <Worksheet ss:Name="Trip History"><Table>${tripHistRows}</Table></Worksheet>
 </Workbook>`;
 
     const blob = new Blob([workbookXml], { type: 'application/vnd.ms-excel;charset=utf-8' });
@@ -1135,6 +1231,9 @@
           <div class="emp-meta">${emp.empCode ? escapeHtml(emp.empCode) + ' • ' : ''}${emp.lat.toFixed(4)}, ${emp.lng.toFixed(4)}</div>
         </div>
         <div class="emp-actions">
+          <button type="button" class="icon-action reset-pwd-btn" aria-label="Reset Employee Password" title="Reset Password">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+          </button>
           <button type="button" class="icon-action locate-btn" aria-label="Locate on Map" title="Locate on Map">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z"/><circle cx="12" cy="10" r="3"/></svg>
           </button>
@@ -1152,6 +1251,14 @@
         </div>
       `;
 
+      card.querySelector('.reset-pwd-btn').addEventListener('click', async () => {
+        try {
+          const res = await api(`/api/employees/${emp.id}/reset-password`, { method: 'POST', body: '{}' });
+          showGeneratedCreds(res.generatedCredentials);
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
       card.querySelector('.locate-btn').addEventListener('click', () => {
         if (window.innerWidth <= 960) setMobileView('map');
         if (map) setTimeout(() => map.setView([emp.lat, emp.lng], 15), 140);
@@ -1501,6 +1608,294 @@
       showToast(err.message);
     }
   });
+
+  // --- Admin Live Trips & SOS Polling ---
+  function startAdminLivePolling() {
+    if (adminLivePollId) clearInterval(adminLivePollId);
+    pollAdminLive();
+    adminLivePollId = setInterval(pollAdminLive, 6000);
+  }
+
+  async function pollAdminLive() {
+    if (state.role !== 'admin' || !state.token) return;
+    try {
+      const data = await api('/api/admin/live');
+      state.activeTrips = data.activeTrips || [];
+      state.activeSos = data.activeSos || [];
+      state.allTrips = data.recentTrips || [];
+      renderAdminLive();
+      renderLiveMarkersOnMap();
+    } catch {}
+  }
+
+  $('refreshLiveBtn').addEventListener('click', pollAdminLive);
+
+  function renderAdminLive() {
+    $('liveTripCountBadge').textContent = state.activeTrips.length + state.activeSos.length;
+    const sosContainer = $('adminSosContainer');
+    sosContainer.innerHTML = '';
+    state.activeSos.forEach((a) => {
+      const div = document.createElement('div');
+      div.className = 'sos-alert-card';
+      div.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="color:#fecaca;">SOS ALERT: ${escapeHtml(a.empName)} (${escapeHtml(a.empCode || 'Staff')})</strong>
+          <span class="hint-text">${new Date(a.createdAt).toLocaleTimeString()}</span>
+        </div>
+        <div class="hint-text">${escapeHtml(a.note)} • Phone: ${escapeHtml(a.phone || 'N/A')}</div>
+        <div class="form-actions">
+          <a href="${a.mapsLink}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open GPS in Maps</a>
+          <button type="button" class="btn btn-secondary btn-sm resolve-sos-btn">Resolve SOS</button>
+        </div>
+      `;
+      div.querySelector('.resolve-sos-btn').addEventListener('click', async () => {
+        await api(`/api/sos/${a.id}/resolve`, { method: 'POST', body: '{}' });
+        showToast('SOS Alert resolved');
+        pollAdminLive();
+      });
+      sosContainer.appendChild(div);
+    });
+
+    const list = $('adminLiveTripsList');
+    if (!state.activeTrips.length) {
+      list.innerHTML = '<div class="empty-state"><p>No employees are currently on an active trip.</p></div>';
+      return;
+    }
+    list.innerHTML = '';
+    state.activeTrips.forEach((t) => {
+      const card = document.createElement('div');
+      card.className = 'route-card';
+      card.innerHTML = `
+        <div class="route-card-head">
+          <div class="cab-title">${escapeHtml(t.empName)} <span class="emp-badge">${escapeHtml(t.empCode || 'Staff')}</span></div>
+          <span class="live-trip-pill">Live (${t.mode === 'pickup' ? 'Pick-Up' : 'Drop-Off'})</span>
+        </div>
+        <div class="route-stats">
+          <span>Started: ${new Date(t.startTime).toLocaleTimeString()}</span>
+          <span>Sched: ${escapeHtml(t.scheduledPickupTime)} / ${escapeHtml(t.scheduledDropoffTime)}</span>
+        </div>
+        <div class="route-card-actions">
+          <button type="button" class="btn btn-secondary btn-sm focus-live-btn">Track on Map</button>
+          <a href="https://www.google.com/maps?q=${t.currentLat},${t.currentLng}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Maps</a>
+        </div>
+      `;
+      card.querySelector('.focus-live-btn').addEventListener('click', () => {
+        if (window.innerWidth <= 960) setMobileView('map');
+        if (map) setTimeout(() => map.setView([t.currentLat, t.currentLng], 15), 140);
+      });
+      list.appendChild(card);
+    });
+  }
+
+  function renderLiveMarkersOnMap() {
+    if (!map || !liveMarkersLayer) return;
+    liveMarkersLayer.clearLayers();
+    state.activeTrips.forEach((t) => {
+      const icon = L.divIcon({
+        className: 'emp-stop-badge',
+        html: `<span class="stop-num" style="background:#0ea5e9;">LIVE</span><span class="stop-name">${escapeHtml(t.empName)}</span>`,
+        iconSize: null,
+        iconAnchor: [16, 14]
+      });
+      L.marker([t.currentLat, t.currentLng], { icon })
+        .bindPopup(`<strong>LIVE TRIP: ${escapeHtml(t.empName)}</strong><br/>Mode: ${t.mode}<br/>Started: ${new Date(t.startTime).toLocaleTimeString()}`)
+        .addTo(liveMarkersLayer);
+    });
+    state.activeSos.forEach((a) => {
+      const icon = L.divIcon({
+        className: 'emp-stop-badge',
+        html: `<span class="stop-num" style="background:#ef4444;">SOS</span><span class="stop-name">${escapeHtml(a.empName)}</span>`,
+        iconSize: null,
+        iconAnchor: [16, 14]
+      });
+      L.marker([a.lat, a.lng], { icon })
+        .bindPopup(`<strong>SOS EMERGENCY: ${escapeHtml(a.empName)}</strong><br/><a href="${a.mapsLink}" target="_blank">Open Google Maps</a>`)
+        .addTo(liveMarkersLayer);
+    });
+  }
+
+  // --- Employee Portal Controller ---
+  function getDevicePosition() {
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) {
+        return resolve({
+          lat: state.currentEmployee ? state.currentEmployee.lat : state.company.lat,
+          lng: state.currentEmployee ? state.currentEmployee.lng : state.company.lng
+        });
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => resolve({
+          lat: state.currentEmployee ? state.currentEmployee.lat : state.company.lat,
+          lng: state.currentEmployee ? state.currentEmployee.lng : state.company.lng
+        }),
+        { enableHighAccuracy: true, timeout: 4500 }
+      );
+    });
+  }
+
+  function renderEmployeePortal() {
+    const emp = state.currentEmployee;
+    if (!emp) return;
+    $('empPortalSub').textContent = `${emp.name} (${emp.empCode || 'Staff'}) • ${state.company.name}`;
+    $('empMyPickupTime').value = emp.pickupTime || '20:30';
+    $('empMyDropoffTime').value = emp.dropoffTime || '06:30';
+
+    const today = new Date().toISOString().slice(0, 10);
+    if (!$('empHistDateFilter').value) $('empHistDateFilter').value = today;
+    if (!$('empHistMonthFilter').value) $('empHistMonthFilter').value = today.slice(0, 7);
+
+    const activeTrip = state.myTrips.find((t) => t.status === 'active');
+    if (activeTrip) {
+      $('empTripStatusPill').textContent = `Active (${activeTrip.mode === 'pickup' ? 'Pick-Up' : 'Drop-Off'})`;
+      $('empTripStartBtn').disabled = true;
+      $('empDropDoneBtn').disabled = false;
+      $('empActiveTripInfo').textContent = `Trip started at ${new Date(activeTrip.startTime).toLocaleTimeString()} — Live location sharing active.`;
+      if (!empGpsPingId) {
+        empGpsPingId = setInterval(async () => {
+          const pos = await getDevicePosition();
+          api('/api/trips/location', {
+            method: 'POST',
+            body: JSON.stringify({ tripId: activeTrip.id, lat: pos.lat, lng: pos.lng })
+          }).catch(() => {});
+        }, 15000);
+      }
+    } else {
+      $('empTripStatusPill').textContent = 'Ready';
+      $('empTripStartBtn').disabled = false;
+      $('empDropDoneBtn').disabled = true;
+      $('empActiveTripInfo').textContent = 'Press Trip Start when your cab journey begins.';
+      if (empGpsPingId) {
+        clearInterval(empGpsPingId);
+        empGpsPingId = null;
+      }
+    }
+    renderEmployeeTripHistory();
+  }
+
+  $('empScheduleForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api('/api/employee/schedule', {
+        method: 'PUT',
+        body: JSON.stringify({
+          pickupTime: $('empMyPickupTime').value,
+          dropoffTime: $('empMyDropoffTime').value
+        })
+      });
+      state.currentEmployee = res.employee;
+      showToast('Pick-Up & Drop-Off times saved!');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $('empTripStartBtn').addEventListener('click', async () => {
+    try {
+      showToast('Starting trip & acquiring GPS...');
+      const pos = await getDevicePosition();
+      const res = await api('/api/trips/start', {
+        method: 'POST',
+        body: JSON.stringify({
+          mode: $('empActiveTripMode').value,
+          lat: pos.lat,
+          lng: pos.lng
+        })
+      });
+      state.myTrips.unshift(res.trip);
+      renderEmployeePortal();
+      showToast('Trip Started! Admin can now track your trip live.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $('empDropDoneBtn').addEventListener('click', async () => {
+    const activeTrip = state.myTrips.find((t) => t.status === 'active');
+    if (!activeTrip) return;
+    try {
+      const pos = await getDevicePosition();
+      const res = await api('/api/trips/complete', {
+        method: 'POST',
+        body: JSON.stringify({ tripId: activeTrip.id, lat: pos.lat, lng: pos.lng })
+      });
+      const idx = state.myTrips.findIndex((t) => t.id === activeTrip.id);
+      if (idx !== -1) state.myTrips[idx] = res.trip;
+      renderEmployeePortal();
+      showToast('Drop Done! Trip completed and saved to history.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $('empSosBtn').addEventListener('click', async () => {
+    try {
+      showToast('Triggering SOS Alert...');
+      const pos = await getDevicePosition();
+      const res = await api('/api/sos', {
+        method: 'POST',
+        body: JSON.stringify({ lat: pos.lat, lng: pos.lng, note: 'Employee pressed SOS button' })
+      });
+      showToast('SOS Alert sent to Admin! Opening WhatsApp...');
+      if (res.whatsappUrl) {
+        window.open(res.whatsappUrl, '_blank', 'noopener');
+      }
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $('empHistDailyBtn').addEventListener('click', () => {
+    empHistView = 'daily';
+    $('empHistDailyBtn').classList.add('active');
+    $('empHistMonthlyBtn').classList.remove('active');
+    $('empHistDateFilter').classList.remove('hidden');
+    $('empHistMonthFilter').classList.add('hidden');
+    renderEmployeeTripHistory();
+  });
+
+  $('empHistMonthlyBtn').addEventListener('click', () => {
+    empHistView = 'monthly';
+    $('empHistMonthlyBtn').classList.add('active');
+    $('empHistDailyBtn').classList.remove('active');
+    $('empHistMonthFilter').classList.remove('hidden');
+    $('empHistDateFilter').classList.add('hidden');
+    renderEmployeeTripHistory();
+  });
+
+  $('empHistDateFilter').addEventListener('change', renderEmployeeTripHistory);
+  $('empHistMonthFilter').addEventListener('change', renderEmployeeTripHistory);
+
+  function renderEmployeeTripHistory() {
+    const container = $('empTripHistoryList');
+    const filterVal = empHistView === 'daily' ? $('empHistDateFilter').value : $('empHistMonthFilter').value;
+    const filtered = state.myTrips.filter((t) => {
+      if (!filterVal) return true;
+      const d = (t.startTime || '').slice(0, empHistView === 'daily' ? 10 : 7);
+      return d === filterVal;
+    });
+    if (!filtered.length) {
+      container.innerHTML = `<div class="empty-state"><p>No trips found for this ${empHistView === 'daily' ? 'day' : 'month'}.</p></div>`;
+      return;
+    }
+    container.innerHTML = '';
+    filtered.forEach((t) => {
+      const card = document.createElement('div');
+      card.className = 'route-card';
+      card.innerHTML = `
+        <div class="route-card-head">
+          <div class="cab-title">${t.mode === 'pickup' ? 'Evening Pick-Up' : 'Morning Drop-Off'}</div>
+          <span class="seat-pill ${t.status === 'active' ? 'cab-5' : 'cab-7'}">${escapeHtml(t.status)}</span>
+        </div>
+        <div class="route-stats">
+          <span>Start: ${new Date(t.startTime).toLocaleString()}</span>
+          <span>${t.endTime ? 'End: ' + new Date(t.endTime).toLocaleTimeString() + ' (' + (t.durationMin || 1) + 'm)' : 'In Progress'}</span>
+        </div>
+        <div class="hint-text">${escapeHtml(t.pickupLocation)} &rarr; ${escapeHtml(t.dropoffLocation)}</div>
+      `;
+      container.appendChild(card);
+    });
+  }
 
   initAuth();
 })();
