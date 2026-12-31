@@ -15,7 +15,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=19" />
 </head>
 <body>
   <!-- Single Admin Login Screen -->
@@ -190,9 +190,23 @@
                 </div>
               </div>
 
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="earliestStartTime">Pick-Up Window Start</label>
+                  <input type="time" id="earliestStartTime" value="05:00" />
+                </div>
+                <div class="form-group">
+                  <label for="targetArrivalTime">Office Arrival Target</label>
+                  <input type="time" id="targetArrivalTime" value="18:45" />
+                </div>
+              </div>
+
               <button type="button" id="generateRoutesBtn" class="btn btn-primary btn-full btn-lg">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
                 Generate Pick &amp; Drop Route Plan
+              </button>
+              <button type="button" id="publishPlanBtn" class="btn btn-secondary btn-full hidden">
+                Publish Schedule &amp; Driver Info to Employees
               </button>
             </div>
           </div>
@@ -236,6 +250,24 @@
             </div>
             <div id="adminLiveTripsList" class="route-cards-list">
               <div class="empty-state"><p>No employees are currently on an active trip.</p></div>
+            </div>
+          </div>
+          <div class="panel-card">
+            <div class="panel-header">
+              <h2>Broadcast Delay / Schedule Alert</h2>
+            </div>
+            <form id="adminNotifForm" class="stack-form">
+              <input type="text" id="adminNotifTitle" placeholder="Title (e.g. Traffic Delay Alert)" required />
+              <input type="text" id="adminNotifMsg" placeholder="Message for employees..." required />
+              <button type="submit" class="btn btn-primary btn-sm">Send Notification</button>
+            </form>
+          </div>
+          <div class="panel-card">
+            <div class="panel-header">
+              <h2>Employee Feedback</h2>
+            </div>
+            <div id="adminFeedbackList" class="route-cards-list">
+              <div class="empty-state"><p>No feedback submitted yet.</p></div>
             </div>
           </div>
         </div>
@@ -317,7 +349,20 @@
     </header>
 
     <main class="emp-portal-main">
+      <div id="empNotifBanner" class="emp-notif-stack"></div>
       <div class="emp-portal-grid">
+        <!-- Personalized Route, Pick-Up Time & Driver Safety -->
+        <section class="panel-card emp-card-glass">
+          <div class="panel-header">
+            <h2>My Assigned Route &amp; Driver</h2>
+            <span class="live-trip-pill" id="empAssignedTimePill">6:45 PM Office</span>
+          </div>
+          <div id="empAssignedRouteBox" class="stack-form">
+            <div class="empty-state"><p>No route published yet by Admin.</p></div>
+          </div>
+          <div id="empRouteMap" class="emp-mini-map"></div>
+        </section>
+
         <!-- Schedule & Trip Controls -->
         <section class="panel-card emp-card-glass">
           <div class="panel-header">
@@ -328,7 +373,7 @@
             <div class="form-row-2">
               <div class="form-group">
                 <label for="empMyPickupTime">Pick-Up Time</label>
-                <input type="time" id="empMyPickupTime" value="20:30" required />
+                <input type="time" id="empMyPickupTime" value="18:15" required />
               </div>
               <div class="form-group">
                 <label for="empMyDropoffTime">Drop-Off Time</label>
@@ -342,8 +387,8 @@
             <div class="form-group">
               <label for="empActiveTripMode">Select Trip Direction</label>
               <select id="empActiveTripMode">
-                <option value="pickup">Evening Pick-Up (Home to Office)</option>
-                <option value="dropoff">Morning Drop-Off (Office to Home)</option>
+                <option value="pickup">Pick-Up (Home to Office by 6:45 PM)</option>
+                <option value="dropoff">Drop-Off (Office to Home)</option>
               </select>
             </div>
             <div class="emp-cta-grid">
@@ -375,6 +420,30 @@
             <input type="month" id="empHistMonthFilter" class="hidden" />
           </div>
           <div id="empTripHistoryList" class="route-cards-list"></div>
+        </section>
+
+        <!-- Employee Feedback -->
+        <section class="panel-card emp-card-glass">
+          <div class="panel-header">
+            <h2>Rate Your Pick-Up Experience</h2>
+          </div>
+          <form id="empFeedbackForm" class="stack-form">
+            <div class="form-group">
+              <label for="empFeedbackRating">Rating</label>
+              <select id="empFeedbackRating">
+                <option value="5">5 - Excellent (On-Time &amp; Safe)</option>
+                <option value="4">4 - Good</option>
+                <option value="3">3 - Average</option>
+                <option value="2">2 - Delayed</option>
+                <option value="1">1 - Poor</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="empFeedbackComment">Feedback / Suggestions</label>
+              <input type="text" id="empFeedbackComment" placeholder="Share feedback on driver, timing, or route..." required />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Submit Feedback</button>
+          </form>
         </section>
       </div>
     </main>
@@ -579,7 +648,7 @@
   <div id="printArea" class="print-only"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=18"></script>
+  <script src="app.js?v=19"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
