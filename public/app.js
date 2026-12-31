@@ -13,6 +13,7 @@
     myTrips: [],
     activeTrips: [],
     activeSos: [],
+    tripAlerts: [],
     allTrips: [],
     publishedPlan: null,
     notifications: [],
@@ -1614,6 +1615,9 @@
     $('compLat').value = state.company.lat;
     $('compLng').value = state.company.lng;
     $('googleApiKey').value = state.settings.googleMapsApiKey || '';
+    $('adminWhatsappInput').value = state.settings.adminWhatsapp || '+91-9058685462';
+    $('callmebotApiKeyInput').value = state.settings.callmebotApiKey || '';
+    $('whatsappWebhookInput').value = state.settings.whatsappWebhookUrl || '';
     $('settingsModal').classList.remove('hidden');
   }
 
@@ -1657,6 +1661,45 @@
       showToast('Google Maps settings saved');
       if (state.generatedPlan.pickup.length || state.generatedPlan.dropoff.length) {
         await refreshLiveTrafficAndEtas(false);
+      }
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $('whatsappSettingsForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api('/api/settings', {
+        method: 'PUT',
+        body: JSON.stringify({
+          adminWhatsapp: $('adminWhatsappInput').value.trim(),
+          callmebotApiKey: $('callmebotApiKeyInput').value.trim(),
+          whatsappWebhookUrl: $('whatsappWebhookInput').value.trim(),
+          tripMonitorEnabled: true
+        })
+      });
+      state.settings = res.settings;
+      showToast('WhatsApp & Trip Monitor settings saved!');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $('testWhatsappBtn').addEventListener('click', async () => {
+    try {
+      const res = await api('/api/whatsapp/test', {
+        method: 'POST',
+        body: JSON.stringify({
+          phone: $('adminWhatsappInput').value.trim(),
+          message: 'Please complete your trip'
+        })
+      });
+      if (res.ok && res.channel !== 'wa-link-fallback') {
+        showToast(`WhatsApp sent via ${res.channel}!`);
+      } else if (res.waUrl) {
+        showToast('Opening WhatsApp Web/App for manual send...');
+        window.open(res.waUrl, '_blank', 'noopener');
       }
     } catch (err) {
       showToast(err.message);
@@ -1755,6 +1798,7 @@
       const data = await api('/api/admin/live');
       state.activeTrips = data.activeTrips || [];
       state.activeSos = data.activeSos || [];
+      state.tripAlerts = data.tripAlerts || [];
       state.allTrips = data.recentTrips || [];
       renderAdminLive();
       renderLiveMarkersOnMap();
@@ -1764,7 +1808,35 @@
   $('refreshLiveBtn').addEventListener('click', pollAdminLive);
 
   function renderAdminLive() {
-    $('liveTripCountBadge').textContent = state.activeTrips.length + state.activeSos.length;
+    $('liveTripCountBadge').textContent = state.activeTrips.length + state.activeSos.length + state.tripAlerts.length;
+    const alertsBox = $('adminTripAlertsList');
+    if (alertsBox) {
+      if (!state.tripAlerts.length) {
+        alertsBox.innerHTML = '<div class="empty-state"><p>All scheduled employees are on time.</p></div>';
+      } else {
+        alertsBox.innerHTML = '';
+        state.tripAlerts.forEach((al) => {
+          const card = document.createElement('div');
+          card.className = 'route-card';
+          card.innerHTML = `
+            <div class="route-card-head">
+              <strong>${escapeHtml(al.empName)} (${escapeHtml(al.empCode || 'Staff')})</strong>
+              <span class="traffic-badge traffic-heavy">Reminder #${al.reminderCount}</span>
+            </div>
+            <div class="hint-text">Scheduled: ${escapeHtml(al.scheduledTime)} • &quot;${escapeHtml(al.message)}&quot; • Via: ${escapeHtml(al.deliveryChannel)}</div>
+            <div class="route-card-actions" style="margin-top:8px;">
+              <a href="${al.waUrl}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Send WhatsApp</a>
+              <button type="button" class="btn btn-secondary btn-sm dismiss-alert-btn">Dismiss</button>
+            </div>
+          `;
+          card.querySelector('.dismiss-alert-btn').addEventListener('click', async () => {
+            await api(`/api/trip-alerts/${al.id}/dismiss`, { method: 'POST', body: '{}' });
+            pollAdminLive();
+          });
+          alertsBox.appendChild(card);
+        });
+      }
+    }
     const sosContainer = $('adminSosContainer');
     sosContainer.innerHTML = '';
     state.activeSos.forEach((a) => {
