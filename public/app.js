@@ -47,6 +47,9 @@
   let syncIntervalId = null;
   let adminLivePollId = null;
   let empGpsPingId = null;
+  let empWatchId = null;
+  let empWakeLock = null;
+  let lastGpsSentAt = 0;
   let empHistView = 'daily';
 
   const $ = (id) => document.getElementById(id);
@@ -1750,21 +1753,44 @@
       $('empTripStatusPill').textContent = `Active (${activeTrip.mode === 'pickup' ? 'Pick-Up' : 'Drop-Off'})`;
       $('empTripStartBtn').disabled = true;
       $('empDropDoneBtn').disabled = false;
-      $('empActiveTripInfo').textContent = `Trip started at ${new Date(activeTrip.startTime).toLocaleTimeString()} — Live location sharing active.`;
-      if (!empGpsPingId) {
-        empGpsPingId = setInterval(async () => {
-          const pos = await getDevicePosition();
-          api('/api/trips/location', {
-            method: 'POST',
-            body: JSON.stringify({ tripId: activeTrip.id, lat: pos.lat, lng: pos.lng })
-          }).catch(() => {});
-        }, 15000);
+      $('empActiveTripInfo').textContent = `Trip started at ${new Date(activeTrip.startTime).toLocaleTimeString()} — Acquiring live mobile GPS...`;
+      if (navigator.wakeLock && !empWakeLock) {
+        navigator.wakeLock.request('screen').then((wl) => { empWakeLock = wl; }).catch(() => {});
+      }
+      if (navigator.geolocation && empWatchId === null) {
+        empWatchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            const { latitude, longitude, accuracy, speed } = pos.coords;
+            const kmh = speed ? Math.round(speed * 3.6) : 0;
+            $('empActiveTripInfo').textContent = `Live GPS: ${latitude.toFixed(5)}, ${longitude.toFixed(5)} (±${Math.round(accuracy || 0)}m${kmh ? ' • ' + kmh + ' km/h' : ''})`;
+            const now = Date.now();
+            if (now - lastGpsSentAt >= 5000) {
+              lastGpsSentAt = now;
+              api('/api/trips/location', {
+                method: 'POST',
+                body: JSON.stringify({ tripId: activeTrip.id, lat: latitude, lng: longitude })
+              }).catch(() => {});
+            }
+          },
+          () => {
+            $('empActiveTripInfo').textContent = `Trip active (started ${new Date(activeTrip.startTime).toLocaleTimeString()}) — Enable phone GPS for live tracking.`;
+          },
+          { enableHighAccuracy: true, maximumAge: 4000, timeout: 10000 }
+        );
       }
     } else {
       $('empTripStatusPill').textContent = 'Ready';
       $('empTripStartBtn').disabled = false;
       $('empDropDoneBtn').disabled = true;
       $('empActiveTripInfo').textContent = 'Press Trip Start when your cab journey begins.';
+      if (empWatchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(empWatchId);
+        empWatchId = null;
+      }
+      if (empWakeLock) {
+        empWakeLock.release().catch(() => {});
+        empWakeLock = null;
+      }
       if (empGpsPingId) {
         clearInterval(empGpsPingId);
         empGpsPingId = null;
