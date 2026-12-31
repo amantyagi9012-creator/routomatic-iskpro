@@ -52,6 +52,14 @@ Employee Pick & Drop Route Planner + Employee Portal for **ISKPRO Private Limite
 - Employee `passwordHash` values are stripped from all API responses via `sanitizeEmployee()`.
 - Production deployment runs over HTTPS on Railway with persistent volume storage at `/app/data`.
 
+### Automated 15m/10m Trip Monitor & Free WhatsApp Integration
+- **Rule**: `runTripMonitorCycle()` in `server.js` checks every 60 seconds in IST. If an active employee has not pressed **Trip Start** within **15 minutes** of their scheduled `pickupTime`, it triggers `"Please complete your trip"` and repeats every **10 minutes** until started or dismissed.
+- **Admin WhatsApp Number**: Configured as `+91-9058685462` (`ADMIN_WHATSAPP` env var or **Settings -> WhatsApp Trip Monitor**).
+- **Free WhatsApp Providers Supported**:
+  1. **CallMeBot (Free HTTP API)**: Send `"I allow callmebot to send me messages"` on WhatsApp to `+34 644 71 81 99` to get your free `CALLMEBOT_API_KEY`, then enter it in **Settings -> WhatsApp Trip Monitor**.
+  2. **GitHub Open-Source Bot Webhook (`WhiskeySockets/Baileys` or `Evolution API`)**: Set `WHATSAPP_WEBHOOK_URL` to your self-hosted WhatsApp bot's `/send` endpoint (`POST { phone, message, adminPhone }`).
+  3. **1-Click `wa.me` Fallback**: Every overdue alert card in the Admin **Live** tab provides a direct **Send WhatsApp** button.
+
 ### Running Locally
 ```bash
 npm start
