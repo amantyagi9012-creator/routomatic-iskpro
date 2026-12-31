@@ -1,0 +1,13 @@
+{
+  "appId": "com.iskpro.routomatic",
+  "appName": "Routomatic ISKPRO",
+  "webDir": "public",
+  "server": {
+    "url": "https://routomatic-iskpro-production.up.railway.app",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true
+  }
+}
