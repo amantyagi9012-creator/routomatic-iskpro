@@ -46,6 +46,9 @@ const DEFAULT_DATA = {
   },
   employees: [],
   savedPlans: [],
+  publishedPlan: null,
+  notifications: [],
+  feedbacks: [],
   trips: [],
   sosAlerts: []
 };
@@ -97,6 +100,9 @@ function loadStore() {
       settings: mergedSettings,
       employees: Array.isArray(parsed.employees) ? parsed.employees : [],
       savedPlans: Array.isArray(parsed.savedPlans) ? parsed.savedPlans : [],
+      publishedPlan: parsed.publishedPlan || null,
+      notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+      feedbacks: Array.isArray(parsed.feedbacks) ? parsed.feedbacks : [],
       trips: Array.isArray(parsed.trips) ? parsed.trips : [],
       sosAlerts: Array.isArray(parsed.sosAlerts) ? parsed.sosAlerts : []
     };
@@ -321,12 +327,17 @@ const server = http.createServer(async (req, res) => {
           const emp = store.employees.find((e) => e.id === session.employeeId);
           if (!emp) return sendJson(res, 404, { ok: false, error: 'Employee not found' });
           const myTrips = store.trips.filter((t) => t.employeeId === emp.id);
+          const myNotifs = store.notifications.filter(
+            (n) => !n.employeeId || n.employeeId === emp.id
+          ).slice(0, 10);
           return sendJson(res, 200, {
             ok: true,
             role: 'employee',
             employee: sanitizeEmployee(emp),
             company: store.company,
             adminMobile: store.admin.mobile,
+            publishedPlan: store.publishedPlan,
+            notifications: myNotifs,
             trips: myTrips
           });
         }
@@ -337,11 +348,76 @@ const server = http.createServer(async (req, res) => {
           settings: store.settings,
           employees: store.employees.map(sanitizeEmployee),
           savedPlans: store.savedPlans,
+          publishedPlan: store.publishedPlan,
+          notifications: store.notifications.slice(0, 20),
+          feedbacks: store.feedbacks.slice(0, 50),
           trips: store.trips,
           sosAlerts: store.sosAlerts,
           adminUsername: store.admin.username,
           adminMobile: store.admin.mobile
         });
+      }
+
+      if (req.method === 'POST' && urlPath === '/api/plans/publish') {
+        if (session.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin access only' });
+        const body = await readBody(req);
+        const store = loadStore();
+        store.publishedPlan = {
+          publishedAt: new Date().toISOString(),
+          targetArrivalTime: String(body.targetArrivalTime || '18:45'),
+          earliestStartTime: String(body.earliestStartTime || '05:00'),
+          pickup: Array.isArray(body.pickup) ? body.pickup : [],
+          dropoff: Array.isArray(body.dropoff) ? body.dropoff : []
+        };
+        store.notifications.unshift({
+          id: crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(8).toString('hex'),
+          employeeId: null,
+          title: 'Route Schedule Published',
+          message: `New Pick & Drop schedule published (Office Arrival: ${store.publishedPlan.targetArrivalTime}). Check your personalized pick-up time.`,
+          createdAt: new Date().toISOString()
+        });
+        store.notifications = store.notifications.slice(0, 50);
+        saveStore(store);
+        return sendJson(res, 200, { ok: true, publishedPlan: store.publishedPlan });
+      }
+
+      if (req.method === 'POST' && urlPath === '/api/notifications') {
+        if (session.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin access only' });
+        const body = await readBody(req);
+        const store = loadStore();
+        const notif = {
+          id: crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(8).toString('hex'),
+          employeeId: body.employeeId || null,
+          title: String(body.title || 'Schedule / Traffic Update').trim(),
+          message: String(body.message || '').trim(),
+          createdAt: new Date().toISOString()
+        };
+        if (!notif.message) return sendJson(res, 400, { ok: false, error: 'Message is required' });
+        store.notifications.unshift(notif);
+        store.notifications = store.notifications.slice(0, 50);
+        saveStore(store);
+        return sendJson(res, 201, { ok: true, notification: notif });
+      }
+
+      if (req.method === 'POST' && urlPath === '/api/feedback') {
+        const body = await readBody(req);
+        const store = loadStore();
+        const emp = session.role === 'employee'
+          ? store.employees.find((e) => e.id === session.employeeId)
+          : null;
+        const fb = {
+          id: crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(8).toString('hex'),
+          employeeId: emp ? emp.id : null,
+          empCode: emp ? emp.empCode : 'ADMIN',
+          empName: emp ? emp.name : 'Admin',
+          rating: Math.min(5, Math.max(1, parseInt(body.rating || '5', 10))),
+          comment: String(body.comment || '').trim(),
+          createdAt: new Date().toISOString()
+        };
+        store.feedbacks.unshift(fb);
+        store.feedbacks = store.feedbacks.slice(0, 100);
+        saveStore(store);
+        return sendJson(res, 201, { ok: true, feedback: fb });
       }
 
       // --- Employee Portal Endpoints ---
