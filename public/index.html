@@ -15,7 +15,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=19" />
+  <link rel="stylesheet" href="styles.css?v=20" />
 </head>
 <body>
   <!-- Single Admin Login Screen -->
@@ -243,6 +243,14 @@
         <!-- Tab 3: Admin Live Trips & SOS Alerts -->
         <div id="liveTripsTab" class="tab-panel">
           <div id="adminSosContainer" class="stack-form"></div>
+          <div class="panel-card">
+            <div class="panel-header">
+              <h2>Overdue Trip Alerts (15m+ / 10m Repeat)</h2>
+            </div>
+            <div id="adminTripAlertsList" class="route-cards-list">
+              <div class="empty-state"><p>All scheduled employees are on time.</p></div>
+            </div>
+          </div>
           <div class="panel-card">
             <div class="panel-header">
               <h2>Active Employee Trips</h2>
@@ -582,6 +590,31 @@
         </section>
 
         <section class="settings-section">
+          <h3>WhatsApp Trip Monitor (15m Grace / 10m Repeat)</h3>
+          <form id="whatsappSettingsForm" class="stack-form">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="adminWhatsappInput">Admin WhatsApp Number</label>
+                <input type="tel" id="adminWhatsappInput" value="+91-9058685462" placeholder="+91-9058685462" />
+              </div>
+              <div class="form-group">
+                <label for="callmebotApiKeyInput">CallMeBot API Key (Free)</label>
+                <input type="password" id="callmebotApiKeyInput" placeholder="Free key from CallMeBot" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="whatsappWebhookInput">GitHub Baileys / Evolution Webhook URL (Optional)</label>
+              <input type="url" id="whatsappWebhookInput" placeholder="https://your-whatsapp-bot.up.railway.app/send" />
+              <span class="hint-text">Sends &quot;Please complete your trip&quot; automatically if Trip Start is missed by 15+ mins (repeats every 10 mins).</span>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-secondary btn-sm">Save WhatsApp Settings</button>
+              <button type="button" id="testWhatsappBtn" class="btn btn-primary btn-sm">Test WhatsApp Alert</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="settings-section">
           <h3>🔐 Change Admin Password</h3>
           <form id="passwordForm" class="stack-form">
             <div class="form-row-2">
@@ -648,7 +681,7 @@
   <div id="printArea" class="print-only"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=19"></script>
+  <script src="app.js?v=20"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
