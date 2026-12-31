@@ -45,8 +45,33 @@ const DEFAULT_DATA = {
     defaultMode: 'pickup'
   },
   employees: [],
-  savedPlans: []
+  savedPlans: [],
+  trips: [],
+  sosAlerts: []
 };
+
+function generateEmpCode(employees) {
+  let maxNum = 100;
+  employees.forEach((e) => {
+    const m = String(e.empCode || '').match(/ISK-(\d+)/i);
+    if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+  });
+  return `ISK-${maxNum + 1}`;
+}
+
+function generateTempPassword() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  let out = '';
+  for (let i = 0; i < 8; i++) {
+    out += chars[crypto.randomInt(0, chars.length)];
+  }
+  return out;
+}
+
+function sanitizeEmployee(emp) {
+  const { passwordHash, ...safe } = emp;
+  return { ...safe, hasPassword: Boolean(passwordHash) };
+}
 
 function loadStore() {
   if (!fs.existsSync(DATA_FILE)) {
@@ -71,7 +96,9 @@ function loadStore() {
       company: { ...DEFAULT_DATA.company, ...(parsed.company || {}) },
       settings: mergedSettings,
       employees: Array.isArray(parsed.employees) ? parsed.employees : [],
-      savedPlans: Array.isArray(parsed.savedPlans) ? parsed.savedPlans : []
+      savedPlans: Array.isArray(parsed.savedPlans) ? parsed.savedPlans : [],
+      trips: Array.isArray(parsed.trips) ? parsed.trips : [],
+      sosAlerts: Array.isArray(parsed.sosAlerts) ? parsed.sosAlerts : []
     };
   } catch (err) {
     console.error('Error reading store.json, using default:', err);
@@ -86,9 +113,9 @@ function saveStore(data) {
 // Session store with TTL
 const sessions = new Map();
 
-function createSession(username) {
+function createSession(username, role = 'admin', employeeId = null) {
   const token = crypto.randomBytes(32).toString('hex');
-  sessions.set(token, { username, createdAt: Date.now() });
+  sessions.set(token, { username, role, employeeId, createdAt: Date.now() });
   return token;
 }
 
@@ -235,15 +262,44 @@ const server = http.createServer(async (req, res) => {
         const password = String(body.password || '');
         const normId = normalizeMobile(identifier);
         const normAdminMobile = normalizeMobile(store.admin.mobile);
-        const isUserMatch =
-          identifier === store.admin.username ||
+        const isAdminMatch =
+          identifier.toLowerCase() === store.admin.username.toLowerCase() ||
           (normId.length === 10 && normId === normAdminMobile);
 
-        if (isUserMatch && hashPassword(password) === store.admin.passwordHash) {
-          const token = createSession(store.admin.username);
-          return sendJson(res, 200, { ok: true, token, username: store.admin.username, mobile: store.admin.mobile });
+        if (isAdminMatch && hashPassword(password) === store.admin.passwordHash) {
+          const token = createSession(store.admin.username, 'admin', null);
+          return sendJson(res, 200, {
+            ok: true,
+            role: 'admin',
+            token,
+            username: store.admin.username,
+            mobile: store.admin.mobile
+          });
         }
-        return sendJson(res, 401, { ok: false, error: 'Invalid admin ID or password' });
+
+        // Check Employee Portal credentials (by empCode or 10-digit phone)
+        const emp = store.employees.find((e) => {
+          const codeMatch = e.empCode && e.empCode.toLowerCase() === identifier.toLowerCase();
+          const phoneMatch = normId.length === 10 && normalizeMobile(e.phone || '') === normId;
+          return (codeMatch || phoneMatch) && e.passwordHash && hashPassword(password) === e.passwordHash;
+        });
+
+        if (emp) {
+          if (!emp.active) {
+            return sendJson(res, 403, { ok: false, error: 'Your employee account is currently disabled. Contact Admin.' });
+          }
+          const token = createSession(emp.empCode || emp.name, 'employee', emp.id);
+          return sendJson(res, 200, {
+            ok: true,
+            role: 'employee',
+            token,
+            employee: sanitizeEmployee(emp),
+            company: store.company,
+            adminMobile: store.admin.mobile
+          });
+        }
+
+        return sendJson(res, 401, { ok: false, error: 'Invalid ID or password' });
       }
 
       if (req.method === 'POST' && urlPath === '/api/logout') {
@@ -261,17 +317,199 @@ const server = http.createServer(async (req, res) => {
 
       if (req.method === 'GET' && urlPath === '/api/state') {
         const store = loadStore();
+        if (session.role === 'employee') {
+          const emp = store.employees.find((e) => e.id === session.employeeId);
+          if (!emp) return sendJson(res, 404, { ok: false, error: 'Employee not found' });
+          const myTrips = store.trips.filter((t) => t.employeeId === emp.id);
+          return sendJson(res, 200, {
+            ok: true,
+            role: 'employee',
+            employee: sanitizeEmployee(emp),
+            company: store.company,
+            adminMobile: store.admin.mobile,
+            trips: myTrips
+          });
+        }
         return sendJson(res, 200, {
           ok: true,
+          role: 'admin',
           company: store.company,
           settings: store.settings,
-          employees: store.employees,
+          employees: store.employees.map(sanitizeEmployee),
           savedPlans: store.savedPlans,
-          adminUsername: store.admin.username
+          trips: store.trips,
+          sosAlerts: store.sosAlerts,
+          adminUsername: store.admin.username,
+          adminMobile: store.admin.mobile
         });
       }
 
+      // --- Employee Portal Endpoints ---
+      if (req.method === 'PUT' && urlPath === '/api/employee/schedule') {
+        if (session.role !== 'employee') return sendJson(res, 403, { ok: false, error: 'Employee access only' });
+        const body = await readBody(req);
+        const store = loadStore();
+        const idx = store.employees.findIndex((e) => e.id === session.employeeId);
+        if (idx === -1) return sendJson(res, 404, { ok: false, error: 'Employee not found' });
+        store.employees[idx].pickupTime = String(body.pickupTime || '20:30').trim();
+        store.employees[idx].dropoffTime = String(body.dropoffTime || '06:30').trim();
+        saveStore(store);
+        return sendJson(res, 200, { ok: true, employee: sanitizeEmployee(store.employees[idx]) });
+      }
+
+      if (req.method === 'POST' && urlPath === '/api/trips/start') {
+        const body = await readBody(req);
+        const store = loadStore();
+        const empId = session.role === 'employee' ? session.employeeId : body.employeeId;
+        const emp = store.employees.find((e) => e.id === empId);
+        if (!emp) return sendJson(res, 404, { ok: false, error: 'Employee not found' });
+
+        // Close any leftover active trip for this employee
+        store.trips.forEach((t) => {
+          if (t.employeeId === emp.id && t.status === 'active') {
+            t.status = 'completed';
+            t.endTime = new Date().toISOString();
+          }
+        });
+
+        const mode = body.mode === 'dropoff' ? 'dropoff' : 'pickup';
+        const lat = Number.isFinite(Number(body.lat)) ? Number(body.lat) : emp.lat;
+        const lng = Number.isFinite(Number(body.lng)) ? Number(body.lng) : emp.lng;
+        const trip = {
+          id: crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(8).toString('hex'),
+          employeeId: emp.id,
+          empCode: emp.empCode,
+          empName: emp.name,
+          phone: emp.phone,
+          mode,
+          scheduledPickupTime: emp.pickupTime || '20:30',
+          scheduledDropoffTime: emp.dropoffTime || '06:30',
+          pickupLocation: mode === 'pickup' ? emp.address : store.company.address,
+          dropoffLocation: mode === 'pickup' ? store.company.address : emp.address,
+          startLat: lat,
+          startLng: lng,
+          currentLat: lat,
+          currentLng: lng,
+          startTime: new Date().toISOString(),
+          endTime: null,
+          durationMin: null,
+          status: 'active',
+          sosTriggered: false
+        };
+        store.trips.unshift(trip);
+        store.trips = store.trips.slice(0, 500);
+        saveStore(store);
+        return sendJson(res, 201, { ok: true, trip });
+      }
+
+      if (req.method === 'POST' && urlPath === '/api/trips/location') {
+        const body = await readBody(req);
+        const store = loadStore();
+        const trip = store.trips.find((t) => t.id === body.tripId && t.status === 'active');
+        if (!trip) return sendJson(res, 404, { ok: false, error: 'Active trip not found' });
+        if (session.role === 'employee' && trip.employeeId !== session.employeeId) {
+          return sendJson(res, 403, { ok: false, error: 'Forbidden' });
+        }
+        if (Number.isFinite(Number(body.lat)) && Number.isFinite(Number(body.lng))) {
+          trip.currentLat = Number(body.lat);
+          trip.currentLng = Number(body.lng);
+          trip.lastPingAt = new Date().toISOString();
+          saveStore(store);
+        }
+        return sendJson(res, 200, { ok: true, trip });
+      }
+
+      if (req.method === 'POST' && urlPath === '/api/trips/complete') {
+        const body = await readBody(req);
+        const store = loadStore();
+        const trip = store.trips.find((t) => t.id === body.tripId && t.status === 'active');
+        if (!trip) return sendJson(res, 404, { ok: false, error: 'Active trip not found' });
+        if (session.role === 'employee' && trip.employeeId !== session.employeeId) {
+          return sendJson(res, 403, { ok: false, error: 'Forbidden' });
+        }
+        trip.status = 'completed';
+        trip.endTime = new Date().toISOString();
+        if (Number.isFinite(Number(body.lat)) && Number.isFinite(Number(body.lng))) {
+          trip.currentLat = Number(body.lat);
+          trip.currentLng = Number(body.lng);
+        }
+        trip.durationMin = Math.max(1, Math.round((new Date(trip.endTime) - new Date(trip.startTime)) / 60000));
+        saveStore(store);
+        return sendJson(res, 200, { ok: true, trip });
+      }
+
+      if (req.method === 'GET' && urlPath === '/api/trips') {
+        const store = loadStore();
+        const list = session.role === 'employee'
+          ? store.trips.filter((t) => t.employeeId === session.employeeId)
+          : store.trips;
+        return sendJson(res, 200, { ok: true, trips: list });
+      }
+
+      if (req.method === 'POST' && urlPath === '/api/sos') {
+        const body = await readBody(req);
+        const store = loadStore();
+        const empId = session.role === 'employee' ? session.employeeId : body.employeeId;
+        const emp = store.employees.find((e) => e.id === empId);
+        if (!emp) return sendJson(res, 404, { ok: false, error: 'Employee not found' });
+        const lat = Number.isFinite(Number(body.lat)) ? Number(body.lat) : emp.lat;
+        const lng = Number.isFinite(Number(body.lng)) ? Number(body.lng) : emp.lng;
+        const mapsLink = `https://www.google.com/maps?q=${lat},${lng}`;
+        const alert = {
+          id: crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(8).toString('hex'),
+          employeeId: emp.id,
+          empCode: emp.empCode,
+          empName: emp.name,
+          phone: emp.phone,
+          lat,
+          lng,
+          mapsLink,
+          note: String(body.note || 'Emergency SOS triggered during trip').trim(),
+          status: 'active',
+          createdAt: new Date().toISOString()
+        };
+        store.sosAlerts.unshift(alert);
+        store.sosAlerts = store.sosAlerts.slice(0, 100);
+        // Flag active trip if one exists
+        const activeTrip = store.trips.find((t) => t.employeeId === emp.id && t.status === 'active');
+        if (activeTrip) {
+          activeTrip.sosTriggered = true;
+          activeTrip.currentLat = lat;
+          activeTrip.currentLng = lng;
+        }
+        saveStore(store);
+
+        const waDigits = String(store.admin.mobile || '').replace(/\D/g, '');
+        const waText = `🚨 SOS EMERGENCY ALERT - Routomatic ISKPRO!\nEmployee: ${emp.name} (${emp.empCode || 'Staff'})\nPhone: ${emp.phone || 'N/A'}\nLive Location: ${mapsLink}\nTime: ${new Date().toLocaleString()}`;
+        const whatsappUrl = `https://wa.me/${waDigits}?text=${encodeURIComponent(waText)}`;
+        return sendJson(res, 201, { ok: true, alert, whatsappUrl });
+      }
+
+      if (req.method === 'GET' && urlPath === '/api/admin/live') {
+        if (session.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin access only' });
+        const store = loadStore();
+        return sendJson(res, 200, {
+          ok: true,
+          activeTrips: store.trips.filter((t) => t.status === 'active'),
+          activeSos: store.sosAlerts.filter((a) => a.status === 'active'),
+          recentTrips: store.trips.slice(0, 50)
+        });
+      }
+
+      if (req.method === 'POST' && urlPath.startsWith('/api/sos/') && urlPath.endsWith('/resolve')) {
+        if (session.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin access only' });
+        const id = urlPath.slice('/api/sos/'.length, -'/resolve'.length);
+        const store = loadStore();
+        const alert = store.sosAlerts.find((a) => a.id === id);
+        if (!alert) return sendJson(res, 404, { ok: false, error: 'SOS alert not found' });
+        alert.status = 'resolved';
+        alert.resolvedAt = new Date().toISOString();
+        saveStore(store);
+        return sendJson(res, 200, { ok: true, alert });
+      }
+
       if (req.method === 'PUT' && urlPath === '/api/company') {
+        if (session.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin access only' });
         const body = await readBody(req);
         const store = loadStore();
         store.company = {
@@ -285,6 +523,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (req.method === 'PUT' && urlPath === '/api/settings') {
+        if (session.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin access only' });
         const body = await readBody(req);
         const store = loadStore();
         if (typeof body.googleMapsApiKey === 'string') {
@@ -298,6 +537,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (req.method === 'PUT' && urlPath === '/api/admin/password') {
+        if (session.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin access only' });
         const body = await readBody(req);
         const store = loadStore();
         const currentPassword = String(body.currentPassword || '');
@@ -314,19 +554,25 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (req.method === 'POST' && urlPath === '/api/employees') {
+        if (session.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin access only' });
         const body = await readBody(req);
         const store = loadStore();
+        const empCode = String(body.empCode || '').trim() || generateEmpCode(store.employees);
+        const plainPassword = String(body.password || '').trim() || generateTempPassword();
         const employee = {
           id: crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(8).toString('hex'),
           name: String(body.name || '').trim(),
-          empCode: String(body.empCode || '').trim(),
+          empCode,
           phone: String(body.phone || '').trim(),
           address: String(body.address || '').trim(),
           lat: Number(body.lat),
           lng: Number(body.lng),
           tripType: ['both', 'pickup', 'dropoff'].includes(body.tripType) ? body.tripType : 'both',
+          pickupTime: String(body.pickupTime || '20:30').trim(),
+          dropoffTime: String(body.dropoffTime || '06:30').trim(),
           active: body.active !== false,
           notes: String(body.notes || '').trim(),
+          passwordHash: hashPassword(plainPassword),
           createdAt: new Date().toISOString()
         };
         if (!employee.name || Number.isNaN(employee.lat) || Number.isNaN(employee.lng)) {
@@ -334,10 +580,35 @@ const server = http.createServer(async (req, res) => {
         }
         store.employees.push(employee);
         saveStore(store);
-        return sendJson(res, 201, { ok: true, employee });
+        return sendJson(res, 201, {
+          ok: true,
+          employee: sanitizeEmployee(employee),
+          generatedCredentials: { empCode, password: plainPassword }
+        });
+      }
+
+      if (req.method === 'POST' && urlPath.startsWith('/api/employees/') && urlPath.endsWith('/reset-password')) {
+        if (session.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin access only' });
+        const id = urlPath.slice('/api/employees/'.length, -'/reset-password'.length);
+        const body = await readBody(req);
+        const store = loadStore();
+        const idx = store.employees.findIndex((e) => e.id === id);
+        if (idx === -1) return sendJson(res, 404, { ok: false, error: 'Employee not found' });
+        const newPwd = String(body.password || '').trim() || generateTempPassword();
+        if (!store.employees[idx].empCode) {
+          store.employees[idx].empCode = generateEmpCode(store.employees);
+        }
+        store.employees[idx].passwordHash = hashPassword(newPwd);
+        saveStore(store);
+        return sendJson(res, 200, {
+          ok: true,
+          employee: sanitizeEmployee(store.employees[idx]),
+          generatedCredentials: { empCode: store.employees[idx].empCode, password: newPwd }
+        });
       }
 
       if (req.method === 'PUT' && urlPath.startsWith('/api/employees/')) {
+        if (session.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin access only' });
         const id = urlPath.slice('/api/employees/'.length);
         const body = await readBody(req);
         const store = loadStore();
@@ -355,14 +626,18 @@ const server = http.createServer(async (req, res) => {
           lat: body.lat !== undefined ? Number(body.lat) : existing.lat,
           lng: body.lng !== undefined ? Number(body.lng) : existing.lng,
           tripType: ['both', 'pickup', 'dropoff'].includes(body.tripType) ? body.tripType : existing.tripType,
+          pickupTime: body.pickupTime !== undefined ? String(body.pickupTime).trim() : existing.pickupTime,
+          dropoffTime: body.dropoffTime !== undefined ? String(body.dropoffTime).trim() : existing.dropoffTime,
           active: body.active !== undefined ? Boolean(body.active) : existing.active,
-          notes: body.notes !== undefined ? String(body.notes).trim() : existing.notes
+          notes: body.notes !== undefined ? String(body.notes).trim() : existing.notes,
+          passwordHash: body.password && String(body.password).trim() ? hashPassword(String(body.password).trim()) : existing.passwordHash
         };
         saveStore(store);
-        return sendJson(res, 200, { ok: true, employee: store.employees[idx] });
+        return sendJson(res, 200, { ok: true, employee: sanitizeEmployee(store.employees[idx]) });
       }
 
       if (req.method === 'DELETE' && urlPath.startsWith('/api/employees/')) {
+        if (session.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin access only' });
         const id = urlPath.slice('/api/employees/'.length);
         const store = loadStore();
         store.employees = store.employees.filter((e) => e.id !== id);
