@@ -14,6 +14,9 @@
     activeTrips: [],
     activeSos: [],
     allTrips: [],
+    publishedPlan: null,
+    notifications: [],
+    feedbacks: [],
     company: {
       name: 'ISKPRO Private Limited',
       address: 'Sector 62, Noida, Uttar Pradesh, India',
@@ -51,6 +54,8 @@
   let empWakeLock = null;
   let lastGpsSentAt = 0;
   let empHistView = 'daily';
+  let empMap = null;
+  let empMapLayer = null;
 
   const $ = (id) => document.getElementById(id);
 
@@ -167,11 +172,16 @@
     state.company = data.company;
     if (state.role === 'employee') {
       state.currentEmployee = data.employee;
+      state.publishedPlan = data.publishedPlan || null;
+      state.notifications = data.notifications || [];
       state.myTrips = data.trips || [];
       return;
     }
     state.settings = data.settings;
     state.employees = data.employees;
+    state.publishedPlan = data.publishedPlan || null;
+    state.notifications = data.notifications || [];
+    state.feedbacks = data.feedbacks || [];
     state.allTrips = data.trips || [];
     state.activeTrips = (data.trips || []).filter((t) => t.status === 'active');
     state.activeSos = (data.sosAlerts || []).filter((a) => a.status === 'active');
@@ -218,6 +228,57 @@
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
+  function parseHHMMToMinutes(hhmm) {
+    const [h, m] = String(hhmm || '18:45').split(':').map((x) => parseInt(x, 10) || 0);
+    return h * 60 + m;
+  }
+
+  function formatMinutesToClock(totalMins) {
+    const norm = ((Math.round(totalMins) % 1440) + 1440) % 1440;
+    const h24 = Math.floor(norm / 60);
+    const m = norm % 60;
+    const ampm = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 || 12;
+    return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
+  }
+
+  function applyBackwardSchedule(route, legEtas) {
+    const targetArrStr = ($('targetArrivalTime') && $('targetArrivalTime').value) || '18:45';
+    const earliestStr = ($('earliestStartTime') && $('earliestStartTime').value) || '05:00';
+    const targetMins = parseHHMMToMinutes(targetArrStr);
+    const earliestMins = parseHHMMToMinutes(earliestStr);
+    const n = route.stops.length;
+
+    if (route.mode === 'pickup') {
+      // Work backward from Office Arrival (e.g. 6:45 PM = 18:45)
+      const stopMins = new Array(n);
+      const lastLeg = legEtas && legEtas[n] ? legEtas[n].durationMin : Math.max(5, Math.round((route.estMins || 20) / Math.max(1, n)));
+      let cursor = targetMins - lastLeg;
+      stopMins[n - 1] = cursor;
+      for (let i = n - 2; i >= 0; i--) {
+        const legM = legEtas && legEtas[i] ? legEtas[i].durationMin : 6;
+        cursor = cursor - 2 - legM; // 2 min dwell + leg travel
+        stopMins[i] = cursor;
+      }
+      route.stopEtas = stopMins.map(formatMinutesToClock);
+      route.finalEta = formatMinutesToClock(targetMins);
+      route.earliestStopClock = formatMinutesToClock(stopMins[0]);
+      route.feasible = stopMins[0] >= earliestMins;
+    } else {
+      // Morning Drop-Off: starts after office shift (e.g. 05:00 AM or 06:30 AM)
+      let cursor = earliestMins;
+      const stopMins = [];
+      for (let i = 0; i < n; i++) {
+        const legM = legEtas && legEtas[i] ? legEtas[i].durationMin : 8;
+        cursor += legM + (i > 0 ? 2 : 0);
+        stopMins.push(cursor);
+      }
+      route.stopEtas = stopMins.map(formatMinutesToClock);
+      route.finalEta = stopMins.length ? formatMinutesToClock(stopMins[stopMins.length - 1]) : formatMinutesToClock(earliestMins);
+      route.feasible = true;
+    }
+  }
+
   async function enrichSingleRouteLive(route) {
     const hub = state.company;
     const pts = route.mode === 'pickup' ? [...route.stops, hub] : [hub, ...route.stops];
@@ -234,26 +295,10 @@
         if (Array.isArray(res.geometry) && res.geometry.length > 1) {
           route.geometry = res.geometry;
         }
-        // Compute cumulative ETA clock times per stop + hub
-        let cumMin = 0;
-        const legs = res.legEtas || [];
-        if (route.mode === 'dropoff') {
-          route.stopEtas = route.stops.map((_, i) => {
-            cumMin += (legs[i] ? legs[i].durationMin : 5) + 2;
-            return formatClockFromNow(cumMin);
-          });
-          route.finalEta = route.stopEtas[route.stopEtas.length - 1] || formatClockFromNow(res.durationMin);
-        } else {
-          route.stopEtas = route.stops.map((_, i) => {
-            if (i > 0) cumMin += (legs[i - 1] ? legs[i - 1].durationMin : 5) + 2;
-            return formatClockFromNow(cumMin);
-          });
-          const lastLeg = legs[legs.length - 1] ? legs[legs.length - 1].durationMin : 8;
-          route.finalEta = formatClockFromNow(cumMin + lastLeg);
-        }
+        applyBackwardSchedule(route, res.legEtas || []);
       }
     } catch {
-      // Keep baseline Haversine estimates
+      // Keep baseline Haversine backward schedule
     }
   }
 
@@ -909,21 +954,28 @@
       const ordered = optimizeStopOrder(chunk, hub, mode);
       const distanceKm = calcRouteDistance(ordered, hub, mode);
       const estMins = Math.round((distanceKm / 28) * 60) + ordered.length * 2;
-      routes.push({
+      const rObj = {
         mode,
         cabNumber: idx + 1,
         vehicleType: cap.vehicleType,
         capacity: cap.empCapacity,
         color: ROUTE_COLORS[idx % ROUTE_COLORS.length],
+        driverName: `Driver ${idx + 1}`,
+        driverPhone: state.company.phone || '+91-8077483002',
+        vehicleNumber: `UP-16-ISK-${100 + idx + 1}`,
+        driverVerified: true,
         stops: ordered,
         distanceKm: Number(distanceKm.toFixed(1)),
         estMins,
         trafficLevel: 'Moderate',
-        stopEtas: ordered.map((_, i) => formatClockFromNow((i + 1) * 8)),
-        finalEta: formatClockFromNow(estMins),
+        stopEtas: [],
+        finalEta: '',
+        feasible: true,
         geometry: null,
         googleMapsUrl: buildGoogleMapsDirUrl(ordered, hub, mode)
-      });
+      };
+      applyBackwardSchedule(rObj, null);
+      routes.push(rObj);
     });
     return routes;
   }
@@ -1339,6 +1391,17 @@
         <span>${route.distanceKm} km • ${route.stops.length}/${route.capacity} emp seats</span>
         <span>~${route.estMins}m (Drop: <strong>${route.finalEta || ''}</strong>)</span>
       </div>
+      <div class="driver-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>Driver: ${escapeHtml(route.driverName || 'Assigned Driver')}</strong>
+          <span class="driver-verified-pill">Verified ID</span>
+        </div>
+        <div class="form-row-2">
+          <input type="text" class="drv-name-inp" value="${escapeHtml(route.driverName || '')}" placeholder="Driver Name" style="padding:5px 8px;font-size:0.75rem;" />
+          <input type="text" class="drv-plate-inp" value="${escapeHtml(route.vehicleNumber || '')}" placeholder="Cab Plate #" style="padding:5px 8px;font-size:0.75rem;" />
+        </div>
+        <input type="tel" class="drv-phone-inp" value="${escapeHtml(route.driverPhone || '')}" placeholder="Driver Phone" style="padding:5px 8px;font-size:0.75rem;" />
+      </div>
       <ul class="stop-list">${stopsHtml.join('')}</ul>
       <div class="route-card-actions">
         <button type="button" class="btn btn-secondary btn-sm focus-cab-btn">
@@ -1352,6 +1415,9 @@
       </div>
     `;
 
+    card.querySelector('.drv-name-inp').addEventListener('change', (e) => { route.driverName = e.target.value.trim(); });
+    card.querySelector('.drv-plate-inp').addEventListener('change', (e) => { route.vehicleNumber = e.target.value.trim(); });
+    card.querySelector('.drv-phone-inp').addEventListener('change', (e) => { route.driverPhone = e.target.value.trim(); });
     card.querySelector('.focus-cab-btn').addEventListener('click', () => focusCabOnMap(route));
     return card;
   }
@@ -1374,10 +1440,12 @@
       tripLaunchBar.classList.add('hidden');
       reportTabs.classList.add('hidden');
       legend.classList.add('hidden');
+      if ($('publishPlanBtn')) $('publishPlanBtn').classList.add('hidden');
       container.innerHTML =
         '<div class="empty-state"><div class="empty-icon">🗺️</div><p>Click <strong>Generate Pick &amp; Drop Route Plan</strong> to generate Night Shift routes with live Google Maps traffic ETA, total KM, total stops, and Excel reports.</p></div>';
       return;
     }
+    if ($('publishPlanBtn')) $('publishPlanBtn').classList.remove('hidden');
 
     const pickupKm = pickup.reduce((s, r) => s + r.distanceKm, 0);
     const dropoffKm = dropoff.reduce((s, r) => s + r.distanceKm, 0);
@@ -1612,10 +1680,72 @@
     }
   });
 
+  $('publishPlanBtn').addEventListener('click', async () => {
+    const { pickup, dropoff } = state.generatedPlan;
+    if (!pickup.length && !dropoff.length) {
+      return showToast('Generate a route plan first');
+    }
+    try {
+      const res = await api('/api/plans/publish', {
+        method: 'POST',
+        body: JSON.stringify({
+          targetArrivalTime: $('targetArrivalTime').value || '18:45',
+          earliestStartTime: $('earliestStartTime').value || '05:00',
+          pickup,
+          dropoff
+        })
+      });
+      state.publishedPlan = res.publishedPlan;
+      showToast('Published schedule & driver details to all Employees!');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $('adminNotifForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/notifications', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: $('adminNotifTitle').value.trim(),
+          message: $('adminNotifMsg').value.trim()
+        })
+      });
+      $('adminNotifForm').reset();
+      showToast('Notification sent to all Employees!');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  function renderAdminFeedback() {
+    const container = $('adminFeedbackList');
+    if (!container) return;
+    if (!state.feedbacks || !state.feedbacks.length) {
+      container.innerHTML = '<div class="empty-state"><p>No feedback submitted yet.</p></div>';
+      return;
+    }
+    container.innerHTML = '';
+    state.feedbacks.slice(0, 20).forEach((fb) => {
+      const card = document.createElement('div');
+      card.className = 'route-card';
+      card.innerHTML = `
+        <div class="route-card-head">
+          <strong>${escapeHtml(fb.empName)} (${escapeHtml(fb.empCode || 'Staff')})</strong>
+          <span class="seat-pill cab-7">${fb.rating}/5 Stars</span>
+        </div>
+        <div class="hint-text">${escapeHtml(fb.comment)}</div>
+      `;
+      container.appendChild(card);
+    });
+  }
+
   // --- Admin Live Trips & SOS Polling ---
   function startAdminLivePolling() {
     if (adminLivePollId) clearInterval(adminLivePollId);
     pollAdminLive();
+    renderAdminFeedback();
     adminLivePollId = setInterval(pollAdminLive, 6000);
   }
 
@@ -1737,12 +1867,112 @@
     });
   }
 
+  function renderEmployeeAssignedRouteAndMap() {
+    const emp = state.currentEmployee;
+    const box = $('empAssignedRouteBox');
+    const pill = $('empAssignedTimePill');
+    const notifStack = $('empNotifBanner');
+
+    // Notifications
+    if (notifStack) {
+      notifStack.innerHTML = '';
+      (state.notifications || []).slice(0, 3).forEach((n) => {
+        const div = document.createElement('div');
+        div.className = 'emp-notif-item';
+        div.innerHTML = `<strong>${escapeHtml(n.title)}:</strong> ${escapeHtml(n.message)} <span class="hint-text">(${new Date(n.createdAt).toLocaleTimeString()})</span>`;
+        notifStack.appendChild(div);
+      });
+    }
+
+    // Find assigned route in publishedPlan
+    const plan = state.publishedPlan;
+    let assignedRoute = null;
+    let stopIdx = -1;
+    if (plan && Array.isArray(plan.pickup)) {
+      for (const r of plan.pickup) {
+        const idx = (r.stops || []).findIndex((s) => s.id === emp.id || (emp.empCode && s.empCode === emp.empCode));
+        if (idx !== -1) {
+          assignedRoute = r;
+          stopIdx = idx;
+          break;
+        }
+      }
+    }
+
+    if (assignedRoute && stopIdx !== -1) {
+      const myPickTime = (assignedRoute.stopEtas && assignedRoute.stopEtas[stopIdx]) || emp.pickupTime || '06:15 PM';
+      pill.textContent = `Pick-Up ${myPickTime} -> ${assignedRoute.finalEta || '6:45 PM'}`;
+      box.innerHTML = `
+        <div class="driver-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>Cab #${assignedRoute.cabNumber} (${assignedRoute.vehicleType || 5}-Seater) • ${escapeHtml(assignedRoute.vehicleNumber || '')}</strong>
+            <span class="driver-verified-pill">Verified Driver</span>
+          </div>
+          <div>Driver: <strong>${escapeHtml(assignedRoute.driverName || 'Assigned Driver')}</strong> • <a href="tel:${escapeHtml(assignedRoute.driverPhone || '')}" style="color:#93c5fd;">${escapeHtml(assignedRoute.driverPhone || '')}</a></div>
+          <div>Your Latest Pick-Up: <strong style="color:#86efac;">${escapeHtml(myPickTime)}</strong> • Office Arrival: <strong>${escapeHtml(assignedRoute.finalEta || '06:45 PM')}</strong></div>
+        </div>
+        <div class="hint-text">Stop #${stopIdx + 1} of ${assignedRoute.stops.length} • ${escapeHtml(emp.address)}</div>
+      `;
+    } else {
+      pill.textContent = '6:45 PM Office';
+      box.innerHTML = `<div class="hint-text">Awaiting Admin route publish. Your home pin (${escapeHtml(emp.address)}) and Office (${escapeHtml(state.company.name)}) are shown below.</div>`;
+    }
+
+    // Render Employee Route Map
+    setTimeout(() => {
+      if (!empMap) {
+        empMap = L.map('empRouteMap', { zoomControl: true }).setView([emp.lat, emp.lng], 12);
+        L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 20 }).addTo(empMap);
+        empMapLayer = L.layerGroup().addTo(empMap);
+      } else {
+        empMap.invalidateSize();
+      }
+      empMapLayer.clearLayers();
+      const hub = state.company;
+      L.marker([hub.lat, hub.lng], {
+        icon: L.divIcon({ className: 'hub-marker', html: 'HQ', iconSize: [30, 30], iconAnchor: [15, 15] })
+      }).bindPopup(`<strong>${escapeHtml(hub.name)}</strong>`).addTo(empMapLayer);
+
+      const pts = [];
+      if (assignedRoute && assignedRoute.stops) {
+        const linePts = assignedRoute.geometry && assignedRoute.geometry.length > 1
+          ? assignedRoute.geometry
+          : [...assignedRoute.stops.map((s) => [s.lat, s.lng]), [hub.lat, hub.lng]];
+        L.polyline(linePts, { color: assignedRoute.color || '#0f172a', weight: 5 }).addTo(empMapLayer);
+        assignedRoute.stops.forEach((s, i) => {
+          pts.push([s.lat, s.lng]);
+          L.marker([s.lat, s.lng], {
+            icon: L.divIcon({
+              className: 'emp-stop-badge',
+              html: `<span class="stop-num" style="background:${i === stopIdx ? '#0ea5e9' : '#0f172a'};">${i + 1}</span><span class="stop-name">${escapeHtml(s.name)}</span>`,
+              iconSize: null,
+              iconAnchor: [14, 14]
+            })
+          }).addTo(empMapLayer);
+        });
+      } else {
+        pts.push([emp.lat, emp.lng]);
+        L.marker([emp.lat, emp.lng], {
+          icon: L.divIcon({
+            className: 'emp-stop-badge',
+            html: `<span class="stop-num" style="background:#0ea5e9;">1</span><span class="stop-name">${escapeHtml(emp.name)}</span>`,
+            iconSize: null,
+            iconAnchor: [14, 14]
+          })
+        }).addTo(empMapLayer);
+      }
+      pts.push([hub.lat, hub.lng]);
+      empMap.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
+    }, 120);
+  }
+
   function renderEmployeePortal() {
     const emp = state.currentEmployee;
     if (!emp) return;
     $('empPortalSub').textContent = `${emp.name} (${emp.empCode || 'Staff'}) • ${state.company.name}`;
-    $('empMyPickupTime').value = emp.pickupTime || '20:30';
+    $('empMyPickupTime').value = emp.pickupTime || '18:15';
     $('empMyDropoffTime').value = emp.dropoffTime || '06:30';
+    renderEmployeeAssignedRouteAndMap();
 
     const today = new Date().toISOString().slice(0, 10);
     if (!$('empHistDateFilter').value) $('empHistDateFilter').value = today;
@@ -1922,6 +2152,23 @@
       container.appendChild(card);
     });
   }
+
+  $('empFeedbackForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/feedback', {
+        method: 'POST',
+        body: JSON.stringify({
+          rating: Number($('empFeedbackRating').value),
+          comment: $('empFeedbackComment').value.trim()
+        })
+      });
+      $('empFeedbackForm').reset();
+      showToast('Thank you! Feedback submitted to Admin.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
 
   initAuth();
 })();
