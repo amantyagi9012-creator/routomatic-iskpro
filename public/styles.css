@@ -1944,6 +1944,53 @@ input:focus, select:focus {
   }
 }
 
+.emp-mini-map {
+  height: 220px;
+  width: 100%;
+  border-radius: 12px;
+  margin-top: 12px;
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+}
+
+.emp-notif-stack {
+  max-width: 980px;
+  margin: 0 auto 14px auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.emp-notif-item {
+  background: rgba(14, 165, 233, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 0.82rem;
+}
+
+.driver-box {
+  background: rgba(2, 8, 28, 0.45);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 10px;
+  margin-bottom: 10px;
+  font-size: 0.76rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.driver-verified-pill {
+  font-size: 0.68rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.4);
+  font-weight: 700;
+}
+
 /* Print-only area */
 .print-only {
   display: none;
