@@ -42,13 +42,18 @@ const DEFAULT_DATA = {
   },
   settings: {
     googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || '',
-    defaultMode: 'pickup'
+    defaultMode: 'pickup',
+    adminWhatsapp: process.env.ADMIN_WHATSAPP || '+91-9058685462',
+    callmebotApiKey: process.env.CALLMEBOT_API_KEY || '',
+    whatsappWebhookUrl: process.env.WHATSAPP_WEBHOOK_URL || '',
+    tripMonitorEnabled: true
   },
   employees: [],
   savedPlans: [],
   publishedPlan: null,
   notifications: [],
   feedbacks: [],
+  tripAlerts: [],
   trips: [],
   sosAlerts: []
 };
@@ -103,6 +108,7 @@ function loadStore() {
       publishedPlan: parsed.publishedPlan || null,
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
       feedbacks: Array.isArray(parsed.feedbacks) ? parsed.feedbacks : [],
+      tripAlerts: Array.isArray(parsed.tripAlerts) ? parsed.tripAlerts : [],
       trips: Array.isArray(parsed.trips) ? parsed.trips : [],
       sosAlerts: Array.isArray(parsed.sosAlerts) ? parsed.sosAlerts : []
     };
@@ -175,6 +181,145 @@ function readBody(req) {
     req.on('error', reject);
   });
 }
+
+function getIstNowParts() {
+  // IST = UTC + 5:30
+  const ist = new Date(Date.now() + 330 * 60000);
+  const dateStr = ist.toISOString().slice(0, 10);
+  const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  return { dateStr, mins };
+}
+
+async function sendWhatsAppMessage(store, phone, text) {
+  const s = store.settings || {};
+  const digits = String(phone || '').replace(/\D/g, '');
+  const fullPhone = digits.length === 10 ? `91${digits}` : digits;
+  if (!fullPhone) return { ok: false, channel: 'none', error: 'No phone number' };
+
+  // 1. Custom GitHub Baileys / Evolution API Webhook
+  if (s.whatsappWebhookUrl) {
+    try {
+      const u = new URL(s.whatsappWebhookUrl);
+      const body = JSON.stringify({ phone: fullPhone, message: text, adminPhone: s.adminWhatsapp });
+      const client = u.protocol === 'https:' ? https : http;
+      const status = await new Promise((resolve) => {
+        const req = client.request(
+          {
+            hostname: u.hostname,
+            port: u.port || (u.protocol === 'https:' ? 443 : 80),
+            path: u.pathname + u.search,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }
+          },
+          (resp) => resolve(resp.statusCode)
+        );
+        req.on('error', () => resolve(0));
+        req.setTimeout(6000, () => { req.destroy(); resolve(0); });
+        req.write(body);
+        req.end();
+      });
+      if (status >= 200 && status < 300) return { ok: true, channel: 'whatsapp-webhook' };
+    } catch {}
+  }
+
+  // 2. CallMeBot Free WhatsApp API
+  if (s.callmebotApiKey) {
+    try {
+      const url = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent('+' + fullPhone)}&text=${encodeURIComponent(text)}&apikey=${encodeURIComponent(s.callmebotApiKey)}`;
+      const ok = await new Promise((resolve) => {
+        https.get(url, (resp) => resolve(resp.statusCode >= 200 && resp.statusCode < 300)).on('error', () => resolve(false));
+      });
+      if (ok) return { ok: true, channel: 'callmebot' };
+    } catch {}
+  }
+
+  return {
+    ok: false,
+    channel: 'wa-link-fallback',
+    waUrl: `https://wa.me/${fullPhone}?text=${encodeURIComponent(text)}`
+  };
+}
+
+// Automated 15-min grace / 10-min repeat Trip Start monitor
+async function runTripMonitorCycle() {
+  const store = loadStore();
+  if (!store.settings.tripMonitorEnabled) return;
+  const { dateStr, mins: nowMins } = getIstNowParts();
+  let changed = false;
+
+  for (const emp of store.employees) {
+    if (!emp.active) continue;
+    const schedStr = emp.pickupTime || '18:15';
+    const [hh, mm] = schedStr.split(':').map((x) => parseInt(x, 10) || 0);
+    const schedMins = hh * 60 + mm;
+    const overdueMins = nowMins - schedMins;
+
+    // Only trigger if >= 15 mins past scheduled pickup and within 4 hours window
+    if (overdueMins < 15 || overdueMins > 240) continue;
+
+    // Check if employee already started/completed a trip today
+    const hasTripToday = store.trips.some(
+      (t) => t.employeeId === emp.id && (t.startTime || '').slice(0, 10) === dateStr
+    );
+    if (hasTripToday) continue;
+
+    let alert = store.tripAlerts.find(
+      (a) => a.employeeId === emp.id && a.date === dateStr && a.status === 'pending'
+    );
+
+    const tenMinMs = 10 * 60 * 1000;
+    const shouldSend = !alert || (Date.now() - new Date(alert.lastSentAt).getTime() >= tenMinMs);
+    if (!shouldSend) continue;
+
+    const msgText = 'Please complete your trip';
+    const targetPhone = emp.phone || store.settings.adminWhatsapp || '9058685462';
+    const waRes = await sendWhatsAppMessage(store, targetPhone, msgText);
+    const digits = String(targetPhone).replace(/\D/g, '');
+    const fullPhone = digits.length === 10 ? `91${digits}` : digits;
+
+    if (!alert) {
+      alert = {
+        id: crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(8).toString('hex'),
+        employeeId: emp.id,
+        empCode: emp.empCode,
+        empName: emp.name,
+        phone: emp.phone || '',
+        scheduledTime: schedStr,
+        date: dateStr,
+        message: msgText,
+        reminderCount: 1,
+        deliveryChannel: waRes.channel,
+        waUrl: `https://wa.me/${fullPhone}?text=${encodeURIComponent(msgText)}`,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+        lastSentAt: new Date().toISOString()
+      };
+      store.tripAlerts.unshift(alert);
+    } else {
+      alert.reminderCount += 1;
+      alert.lastSentAt = new Date().toISOString();
+      alert.deliveryChannel = waRes.channel;
+    }
+
+    // Also push in-app notification for the employee
+    store.notifications.unshift({
+      id: crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(8).toString('hex'),
+      employeeId: emp.id,
+      title: 'Trip Start Reminder',
+      message: `${msgText} (Scheduled: ${schedStr}, Reminder #${alert.reminderCount})`,
+      createdAt: new Date().toISOString()
+    });
+    store.notifications = store.notifications.slice(0, 50);
+    store.tripAlerts = store.tripAlerts.slice(0, 100);
+    changed = true;
+  }
+
+  if (changed) saveStore(store);
+}
+
+setInterval(() => {
+  runTripMonitorCycle().catch(() => {});
+}, 60 * 1000);
 
 function fetchJsonUrl(targetUrl) {
   return new Promise((resolve, reject) => {
@@ -555,21 +700,48 @@ const server = http.createServer(async (req, res) => {
         }
         saveStore(store);
 
-        const waDigits = String(store.admin.mobile || '').replace(/\D/g, '');
+        const waDigits = String(store.settings.adminWhatsapp || store.admin.mobile || '919058685462').replace(/\D/g, '');
+        const fullAdminWa = waDigits.length === 10 ? `91${waDigits}` : waDigits;
         const waText = `🚨 SOS EMERGENCY ALERT - Routomatic ISKPRO!\nEmployee: ${emp.name} (${emp.empCode || 'Staff'})\nPhone: ${emp.phone || 'N/A'}\nLive Location: ${mapsLink}\nTime: ${new Date().toLocaleString()}`;
-        const whatsappUrl = `https://wa.me/${waDigits}?text=${encodeURIComponent(waText)}`;
+        const whatsappUrl = `https://wa.me/${fullAdminWa}?text=${encodeURIComponent(waText)}`;
+        // Also attempt automated WhatsApp delivery to Admin if CallMeBot/Webhook is set
+        sendWhatsAppMessage(store, fullAdminWa, waText).catch(() => {});
         return sendJson(res, 201, { ok: true, alert, whatsappUrl });
       }
 
       if (req.method === 'GET' && urlPath === '/api/admin/live') {
         if (session.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin access only' });
+        await runTripMonitorCycle();
         const store = loadStore();
         return sendJson(res, 200, {
           ok: true,
           activeTrips: store.trips.filter((t) => t.status === 'active'),
           activeSos: store.sosAlerts.filter((a) => a.status === 'active'),
+          tripAlerts: store.tripAlerts.filter((a) => a.status === 'pending'),
           recentTrips: store.trips.slice(0, 50)
         });
+      }
+
+      if (req.method === 'POST' && urlPath === '/api/whatsapp/test') {
+        if (session.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin access only' });
+        const body = await readBody(req);
+        const store = loadStore();
+        const phone = String(body.phone || store.settings.adminWhatsapp || '9058685462');
+        const text = String(body.message || 'Please complete your trip');
+        const result = await sendWhatsAppMessage(store, phone, text);
+        return sendJson(res, 200, { ok: true, ...result });
+      }
+
+      if (req.method === 'POST' && urlPath.startsWith('/api/trip-alerts/') && urlPath.endsWith('/dismiss')) {
+        if (session.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin access only' });
+        const id = urlPath.slice('/api/trip-alerts/'.length, -'/dismiss'.length);
+        const store = loadStore();
+        const alert = store.tripAlerts.find((a) => a.id === id);
+        if (alert) {
+          alert.status = 'dismissed';
+          saveStore(store);
+        }
+        return sendJson(res, 200, { ok: true });
       }
 
       if (req.method === 'POST' && urlPath.startsWith('/api/sos/') && urlPath.endsWith('/resolve')) {
@@ -604,6 +776,18 @@ const server = http.createServer(async (req, res) => {
         const store = loadStore();
         if (typeof body.googleMapsApiKey === 'string') {
           store.settings.googleMapsApiKey = body.googleMapsApiKey.trim();
+        }
+        if (typeof body.adminWhatsapp === 'string') {
+          store.settings.adminWhatsapp = body.adminWhatsapp.trim();
+        }
+        if (typeof body.callmebotApiKey === 'string') {
+          store.settings.callmebotApiKey = body.callmebotApiKey.trim();
+        }
+        if (typeof body.whatsappWebhookUrl === 'string') {
+          store.settings.whatsappWebhookUrl = body.whatsappWebhookUrl.trim();
+        }
+        if (typeof body.tripMonitorEnabled === 'boolean') {
+          store.settings.tripMonitorEnabled = body.tripMonitorEnabled;
         }
         if (body.defaultMode === 'pickup' || body.defaultMode === 'dropoff') {
           store.settings.defaultMode = body.defaultMode;
