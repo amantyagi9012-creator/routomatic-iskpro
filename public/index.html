@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="description" content="Routomatic ISKPRO — Night Shift Pick & Drop Route Planner for ISKPRO Private Limited with 5-Seater & 7-Seater Cab Optimization, Live Google Maps Traffic, 5-Min Auto ETA & Excel Reports." />
   <meta name="theme-color" content="#e6e9ef" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Routomatic" />
+  <meta name="format-detection" content="telephone=no" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <meta property="og:title" content="Routomatic ISKPRO — Fleet Command Center" />
   <meta property="og:description" content="Night Shift 5-Seater & 7-Seater Pick & Drop Route Planner with Live Google Maps Traffic & Excel Reports." />
   <meta property="og:type" content="website" />
@@ -15,7 +20,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=25" />
+  <link rel="stylesheet" href="styles.css?v=26" />
 </head>
 <body>
   <!-- 3D Neumorphic Soft UI Login Screen -->
@@ -96,7 +101,7 @@
           <div class="neu-field-group">
             <label for="pinInput" id="loginPinLabel">Admin 6-Digit PIN</label>
             <div class="neu-pin-wrap" id="neuPinWrap">
-              <input type="password" id="pinInput" class="neu-pin-real" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="6-digit PIN" required />
+              <input type="password" id="pinInput" class="neu-pin-real" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" maxlength="6" autocomplete="one-time-code" aria-label="6-digit PIN" required />
               <div class="neu-pin-keys" id="neuPinKeys">
                 <span class="neu-key"></span>
                 <span class="neu-key"></span>
@@ -419,6 +424,12 @@
     </header>
 
     <main class="emp-portal-main">
+      <div id="iosInstallBanner" class="ios-install-banner hidden">
+        <div class="ios-install-text">
+          <strong>iPhone / iPad App Mode:</strong> Tap <strong>Share</strong> (↑) then <strong>Add to Home Screen</strong> for full-screen tracking &amp; quick PIN login.
+        </div>
+        <button type="button" id="iosInstallDismissBtn" class="btn btn-ghost btn-sm" aria-label="Dismiss iOS install tip">✕</button>
+      </div>
       <div id="empNotifBanner" class="emp-notif-stack"></div>
       <div class="emp-portal-grid">
         <!-- Personalized Route, Pick-Up Time & Driver Safety -->
@@ -546,7 +557,7 @@
           <div class="form-group">
             <label for="empPassword">6-Digit Login PIN (Auto if blank)</label>
             <div class="input-with-btn">
-              <input type="text" id="empPassword" inputmode="numeric" maxlength="6" placeholder="6-digit PIN or leave blank" autocomplete="off" />
+              <input type="text" id="empPassword" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="6-digit PIN or leave blank" autocomplete="off" />
               <button type="button" id="genEmpPinBtn" class="btn btn-secondary btn-sm" title="Generate 6-digit PIN">Generate</button>
             </div>
           </div>
@@ -746,7 +757,7 @@
   <div id="printArea" class="print-only"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=25"></script>
+  <script src="app.js?v=26"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
