@@ -15,7 +15,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <link rel="stylesheet" href="styles.css?v=22" />
 </head>
 <body>
   <!-- 3D Neumorphic Soft UI Login Screen -->
@@ -71,8 +71,10 @@
       <!-- Right: Workspace ID + 6-Key Passcode PIN -->
       <div class="neu-form-pane">
         <div class="neu-brand-row">
-          <div class="logo-5d-stage small">
-            <img src="https://www.iskpro.com/wp-content/themes/iskstudio/app/images/iskstudio-logo.svg" onerror="this.src='/iskpro-logo.svg'" alt="ISKPRO" class="brand-logo-img logo-5d" />
+          <div class="logo-8d-stage">
+            <div class="logo-8d-aura"></div>
+            <div class="logo-8d-ring"></div>
+            <img src="https://www.iskpro.com/wp-content/themes/iskstudio/app/images/iskstudio-logo.svg" onerror="this.src='/iskpro-logo.svg'" alt="ISKPRO" class="brand-logo-img logo-8d" />
           </div>
           <div>
             <h1>Open Fleet Command</h1>
@@ -113,8 +115,9 @@
     <!-- Top Header -->
     <header class="topbar">
       <div class="topbar-left">
-        <div class="logo-5d-stage small">
-          <img src="https://www.iskpro.com/wp-content/themes/iskstudio/app/images/iskstudio-logo.svg" onerror="this.src='/iskpro-logo.svg'" alt="ISKPRO" class="brand-logo-img logo-5d" />
+        <div class="logo-8d-stage small">
+          <div class="logo-8d-aura"></div>
+          <img src="https://www.iskpro.com/wp-content/themes/iskstudio/app/images/iskstudio-logo.svg" onerror="this.src='/iskpro-logo.svg'" alt="ISKPRO" class="brand-logo-img logo-8d" />
         </div>
         <div>
           <div class="topbar-title">Routomatic ISKPRO <span class="shift-tag">Night Shift</span></div>
@@ -395,8 +398,9 @@
   <div id="employeeShell" class="app-shell hidden">
     <header class="topbar">
       <div class="topbar-left">
-        <div class="logo-5d-stage small">
-          <img src="https://www.iskpro.com/wp-content/themes/iskstudio/app/images/iskstudio-logo.svg" onerror="this.src='/iskpro-logo.svg'" alt="ISKPRO" class="brand-logo-img logo-5d" />
+        <div class="logo-8d-stage small">
+          <div class="logo-8d-aura"></div>
+          <img src="https://www.iskpro.com/wp-content/themes/iskstudio/app/images/iskstudio-logo.svg" onerror="this.src='/iskpro-logo.svg'" alt="ISKPRO" class="brand-logo-img logo-8d" />
         </div>
         <div>
           <div class="topbar-title">Routomatic <span class="shift-tag">Employee Portal</span></div>
@@ -734,7 +738,7 @@
   <div id="printArea" class="print-only"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=21"></script>
+  <script src="app.js?v=22"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
