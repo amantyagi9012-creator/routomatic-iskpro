@@ -1947,14 +1947,24 @@
     if (!map || !liveMarkersLayer) return;
     liveMarkersLayer.clearLayers();
     state.activeTrips.forEach((t) => {
+      if (Array.isArray(t.trail) && t.trail.length > 1) {
+        L.polyline(t.trail, {
+          color: '#e05a32',
+          weight: 4,
+          dashArray: '8 6',
+          opacity: 0.9
+        }).addTo(liveMarkersLayer);
+      }
+      const speedTxt = t.speedKmh ? ` • ${t.speedKmh} km/h` : '';
+      const srcTxt = t.gpsSource ? ` (${t.gpsSource})` : '';
       const icon = L.divIcon({
         className: 'emp-stop-badge',
-        html: `<span class="stop-num" style="background:#0ea5e9;">LIVE</span><span class="stop-name">${escapeHtml(t.empName)}</span>`,
+        html: `<span class="stop-num" style="background:#e05a32;">LIVE</span><span class="stop-name">${escapeHtml(t.empName)}${escapeHtml(speedTxt)}</span>`,
         iconSize: null,
         iconAnchor: [16, 14]
       });
       L.marker([t.currentLat, t.currentLng], { icon })
-        .bindPopup(`<strong>LIVE TRIP: ${escapeHtml(t.empName)}</strong><br/>Mode: ${t.mode}<br/>Started: ${new Date(t.startTime).toLocaleTimeString()}`)
+        .bindPopup(`<strong>LIVE TRIP: ${escapeHtml(t.empName)}${escapeHtml(srcTxt)}</strong><br/>Mode: ${t.mode}${speedTxt}<br/>Last Ping: ${new Date(t.lastPingAt || t.startTime).toLocaleTimeString()}`)
         .addTo(liveMarkersLayer);
     });
     state.activeSos.forEach((a) => {
@@ -2121,7 +2131,7 @@
               lastGpsSentAt = now;
               api('/api/trips/location', {
                 method: 'POST',
-                body: JSON.stringify({ tripId: activeTrip.id, lat: latitude, lng: longitude })
+                body: JSON.stringify({ tripId: activeTrip.id, lat: latitude, lng: longitude, speedKmh: kmh })
               }).catch(() => {});
             }
           },
