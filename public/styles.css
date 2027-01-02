@@ -2507,19 +2507,28 @@ input:focus, select:focus {
   border-top: 1px solid rgba(148, 163, 184, 0.25);
 }
 
+.neu-app-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+
 .neu-apk-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
-  padding: 10px 14px;
+  padding: 10px 10px;
+  border: none;
   border-radius: 14px;
   background: var(--bg);
   color: #2563eb;
-  font-size: 0.84rem;
+  font-size: 0.78rem;
   font-weight: 700;
   text-decoration: none;
+  cursor: pointer;
   box-shadow: var(--neu-out);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
