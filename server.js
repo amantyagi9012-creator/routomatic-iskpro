@@ -359,7 +359,8 @@ const MIME_TYPES = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8',
-  '.kml': 'application/vnd.google-earth.kml+xml'
+  '.kml': 'application/vnd.google-earth.kml+xml',
+  '.apk': 'application/vnd.android.package-archive'
 };
 
 function serveStatic(req, res, urlPath) {
@@ -377,12 +378,17 @@ function serveStatic(req, res, urlPath) {
     }
     const ext = path.extname(filePath).toLowerCase();
     setSecurityHeaders(res);
-    res.writeHead(200, {
+    const headers = {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
       'Cache-Control': ['.html', '.js', '.css'].includes(ext)
         ? 'no-cache, must-revalidate'
         : 'public, max-age=3600'
-    });
+    };
+    if (ext === '.apk') {
+      headers['Content-Disposition'] = 'attachment; filename="Routomatic-ISKPRO.apk"';
+      headers['Content-Length'] = content.length;
+    }
+    res.writeHead(200, headers);
     res.end(content);
   });
 }
