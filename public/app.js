@@ -839,6 +839,19 @@
   $('openHelpBtn').addEventListener('click', () => $('helpModal').classList.remove('hidden'));
   $('empHelpBtn').addEventListener('click', () => $('helpModal').classList.remove('hidden'));
   $('closeHelpBtn').addEventListener('click', () => $('helpModal').classList.add('hidden'));
+  if ($('openIosModalBtn')) $('openIosModalBtn').addEventListener('click', () => $('iosInstallModal').classList.remove('hidden'));
+  if ($('empIosInstallBtn')) $('empIosInstallBtn').addEventListener('click', () => $('iosInstallModal').classList.remove('hidden'));
+  if ($('closeIosModalBtn')) $('closeIosModalBtn').addEventListener('click', () => $('iosInstallModal').classList.add('hidden'));
+  if ($('copyIosUrlBtn')) {
+    $('copyIosUrlBtn').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.origin);
+        showToast('App URL copied! Open it in Safari.');
+      } catch {
+        showToast('Copy failed; copy the browser address bar.');
+      }
+    });
+  }
 
   function openEmployeeModal(emp = null) {
     resetEmployeeForm();
