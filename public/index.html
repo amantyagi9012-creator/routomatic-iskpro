@@ -20,7 +20,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=26" />
+  <link rel="stylesheet" href="styles.css?v=27" />
 </head>
 <body>
   <!-- 3D Neumorphic Soft UI Login Screen -->
@@ -115,6 +115,13 @@
 
           <button type="submit" id="unlockBtn" class="neu-unlock-btn">Unlock</button>
           <div id="loginError" class="neu-pin-hint">0 of 6 rings in line</div>
+          <div id="empAppDownloadBox" class="neu-apk-box hidden">
+            <a href="/downloads/routomatic-iskpro.apk" download="Routomatic-ISKPRO.apk" class="neu-apk-btn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Download Android App (.apk)
+            </a>
+            <div class="neu-apk-note">iOS: Open in Safari → Share → Add to Home Screen</div>
+          </div>
         </form>
       </div>
     </div>
@@ -418,6 +425,7 @@
         </div>
       </div>
       <div class="topbar-right">
+        <a href="/downloads/routomatic-iskpro.apk" download="Routomatic-ISKPRO.apk" class="btn btn-secondary btn-sm">Android APK</a>
         <button type="button" id="empHelpBtn" class="btn btn-ghost btn-sm">Guide</button>
         <button type="button" id="empLogoutBtn" class="btn btn-outline-danger btn-sm">Logout</button>
       </div>
@@ -757,7 +765,7 @@
   <div id="printArea" class="print-only"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=26"></script>
+  <script src="app.js?v=27"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
