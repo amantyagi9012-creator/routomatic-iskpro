@@ -533,12 +533,14 @@ const server = http.createServer(async (req, res) => {
         const store = loadStore();
         const identifier = String(body.username || body.mobile || 'admin').trim() || 'admin';
         const pin = String(body.pin || body.password || '').trim();
+        const loginMode = String(body.loginMode || '').trim().toLowerCase();
         const normId = normalizeMobile(identifier);
         const normAdminMobile = normalizeMobile(store.admin.mobile);
         const isAdminMatch =
-          identifier.toLowerCase() === store.admin.username.toLowerCase() ||
-          identifier.toLowerCase() === 'iskpro' ||
-          (normId.length === 10 && normId === normAdminMobile);
+          loginMode !== 'employee' &&
+          (identifier.toLowerCase() === store.admin.username.toLowerCase() ||
+            identifier.toLowerCase() === 'iskpro' ||
+            (normId.length === 10 && normId === normAdminMobile));
 
         const adminPinHash = store.admin.pinHash || hashPassword(process.env.ADMIN_PIN || '901222');
         if (isAdminMatch && hashPassword(pin) === adminPinHash) {
@@ -954,7 +956,11 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req);
         const store = loadStore();
         const empCode = String(body.empCode || '').trim() || generateEmpCode(store.employees);
-        const plainPassword = String(body.password || '').trim() || generateTempPassword();
+        const rawPin = String(body.pin || body.password || '').trim();
+        if (rawPin && !/^\d{6}$/.test(rawPin)) {
+          return sendJson(res, 400, { ok: false, error: 'Employee login PIN must be exactly 6 digits' });
+        }
+        const plainPassword = rawPin || generateTempPassword();
         const employee = {
           id: crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(8).toString('hex'),
           name: String(body.name || '').trim(),
@@ -979,7 +985,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 201, {
           ok: true,
           employee: sanitizeEmployee(employee),
-          generatedCredentials: { empCode, password: plainPassword }
+          generatedCredentials: { empCode, pin: plainPassword, password: plainPassword }
         });
       }
 
@@ -990,7 +996,10 @@ const server = http.createServer(async (req, res) => {
         const store = loadStore();
         const idx = store.employees.findIndex((e) => e.id === id);
         if (idx === -1) return sendJson(res, 404, { ok: false, error: 'Employee not found' });
-        const newPwd = String(body.password || '').trim() || generateTempPassword();
+        const newPwd = String(body.pin || body.password || '').trim() || generateTempPassword();
+        if (!/^\d{6}$/.test(newPwd)) {
+          return sendJson(res, 400, { ok: false, error: 'Employee login PIN must be exactly 6 digits' });
+        }
         if (!store.employees[idx].empCode) {
           store.employees[idx].empCode = generateEmpCode(store.employees);
         }
@@ -999,7 +1008,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, {
           ok: true,
           employee: sanitizeEmployee(store.employees[idx]),
-          generatedCredentials: { empCode: store.employees[idx].empCode, password: newPwd }
+          generatedCredentials: { empCode: store.employees[idx].empCode, pin: newPwd, password: newPwd }
         });
       }
 
@@ -1013,6 +1022,10 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 404, { ok: false, error: 'Employee not found' });
         }
         const existing = store.employees[idx];
+        const rawEditPin = String(body.pin || body.password || '').trim();
+        if (rawEditPin && !/^\d{6}$/.test(rawEditPin)) {
+          return sendJson(res, 400, { ok: false, error: 'Employee login PIN must be exactly 6 digits' });
+        }
         store.employees[idx] = {
           ...existing,
           name: body.name !== undefined ? String(body.name).trim() : existing.name,
@@ -1026,10 +1039,16 @@ const server = http.createServer(async (req, res) => {
           dropoffTime: body.dropoffTime !== undefined ? String(body.dropoffTime).trim() : existing.dropoffTime,
           active: body.active !== undefined ? Boolean(body.active) : existing.active,
           notes: body.notes !== undefined ? String(body.notes).trim() : existing.notes,
-          passwordHash: body.password && String(body.password).trim() ? hashPassword(String(body.password).trim()) : existing.passwordHash
+          passwordHash: rawEditPin ? hashPassword(rawEditPin) : existing.passwordHash
         };
         saveStore(store);
-        return sendJson(res, 200, { ok: true, employee: sanitizeEmployee(store.employees[idx]) });
+        return sendJson(res, 200, {
+          ok: true,
+          employee: sanitizeEmployee(store.employees[idx]),
+          generatedCredentials: rawEditPin
+            ? { empCode: store.employees[idx].empCode, pin: rawEditPin, password: rawEditPin }
+            : null
+        });
       }
 
       if (req.method === 'DELETE' && urlPath.startsWith('/api/employees/')) {
