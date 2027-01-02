@@ -9,5 +9,10 @@
   "android": {
     "allowMixedContent": false,
     "captureInput": true
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "allowsLinkPreview": false,
+    "scrollEnabled": true
   }
 }
