@@ -360,7 +360,8 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8',
   '.kml': 'application/vnd.google-earth.kml+xml',
-  '.apk': 'application/vnd.android.package-archive'
+  '.apk': 'application/vnd.android.package-archive',
+  '.mobileconfig': 'application/x-apple-aspen-config'
 };
 
 function serveStatic(req, res, urlPath) {
@@ -386,6 +387,9 @@ function serveStatic(req, res, urlPath) {
     };
     if (ext === '.apk') {
       headers['Content-Disposition'] = 'attachment; filename="Routomatic-ISKPRO.apk"';
+      headers['Content-Length'] = content.length;
+    } else if (ext === '.mobileconfig') {
+      headers['Content-Disposition'] = 'attachment; filename="Routomatic-ISKPRO-iOS.mobileconfig"';
       headers['Content-Length'] = content.length;
     }
     res.writeHead(200, headers);
