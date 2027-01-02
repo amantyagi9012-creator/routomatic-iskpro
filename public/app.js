@@ -118,6 +118,54 @@
   }
 
   // --- 3D Neumorphic 6-Ring PIN Auth ---
+  let loginMode = 'admin';
+
+  function setLoginMode(mode) {
+    loginMode = mode === 'employee' ? 'employee' : 'admin';
+    document.querySelectorAll('.neu-role-tab').forEach((btn) => {
+      const active = btn.dataset.loginRole === loginMode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    if (loginMode === 'employee') {
+      $('loginHeadline').textContent = 'Employee Portal';
+      $('loginSubtext').textContent = 'Enter your Employee ID or Mobile & 6-digit PIN from Admin.';
+      $('loginUsernameLabel').textContent = 'Employee ID or Mobile';
+      $('loginUsername').placeholder = 'e.g. ISK-101 or 98XXXXXXXX';
+      if ($('loginUsername').value.trim().toLowerCase() === 'admin') {
+        $('loginUsername').value = '';
+      }
+      $('loginPinLabel').textContent = 'Employee 6-Digit PIN';
+    } else {
+      $('loginHeadline').textContent = 'Open Fleet Command';
+      $('loginSubtext').textContent = 'Every digit turns one ring. Line up all six and it opens.';
+      $('loginUsernameLabel').textContent = 'Workspace / ID';
+      $('loginUsername').placeholder = 'admin';
+      if (!$('loginUsername').value.trim()) {
+        $('loginUsername').value = 'admin';
+      }
+      $('loginPinLabel').textContent = 'Admin 6-Digit PIN';
+    }
+    $('pinInput').value = '';
+    $('neuLockWrap').classList.remove('unlocked', 'shake');
+    $('neuLockStatus').classList.remove('open');
+    $('neuLockStatusText').textContent = 'Locked';
+    $('unlockBtn').classList.remove('unlocked');
+    $('unlockBtn').textContent = 'Unlock';
+    updateLockVisuals('');
+  }
+
+  document.querySelectorAll('.neu-role-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setLoginMode(btn.dataset.loginRole);
+      if (loginMode === 'employee') {
+        $('loginUsername').focus();
+      } else {
+        $('pinInput').focus();
+      }
+    });
+  });
+
   function updateLockVisuals(pinVal) {
     const keys = $('neuPinKeys').querySelectorAll('.neu-key');
     const rings = $('lockRings').querySelectorAll('.lock-ring');
@@ -164,8 +212,9 @@
       const data = await api('/api/login', {
         method: 'POST',
         body: JSON.stringify({
-          username: $('loginUsername').value.trim() || 'admin',
-          pin
+          username: $('loginUsername').value.trim() || (loginMode === 'admin' ? 'admin' : ''),
+          pin,
+          loginMode
         })
       });
       state.token = data.token;
@@ -176,7 +225,7 @@
       $('unlockBtn').classList.add('unlocked');
       $('unlockBtn').textContent = 'Welcome in';
       hint.className = 'neu-pin-hint ok';
-      hint.textContent = 'Fleet Command is open';
+      hint.textContent = data.role === 'employee' ? 'Employee Portal is open' : 'Fleet Command is open';
 
       setTimeout(async () => {
         await loadAppState();
@@ -731,7 +780,7 @@
 
   $('closeCredsBtn').addEventListener('click', () => $('credsModal').classList.add('hidden'));
   $('copyCredsBtn').addEventListener('click', async () => {
-    const text = `Routomatic ISKPRO Login\nID: ${$('credEmpCode').textContent}\nPassword: ${$('credPassword').textContent}\nURL: ${window.location.origin}`;
+    const text = `Routomatic ISKPRO Employee Login\nID: ${$('credEmpCode').textContent}\n6-Digit PIN: ${$('credPassword').textContent}\nURL: ${window.location.origin}`;
     try {
       await navigator.clipboard.writeText(text);
       showToast('Credentials copied to clipboard!');
@@ -775,14 +824,28 @@
   $('closeEmpModalBtn').addEventListener('click', closeEmployeeModal);
   $('cancelEmpEditBtn').addEventListener('click', closeEmployeeModal);
 
+  $('empPassword').addEventListener('input', (e) => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+  });
+
+  $('genEmpPinBtn').addEventListener('click', () => {
+    $('empPassword').value = String(Math.floor(100000 + Math.random() * 900000));
+  });
+
   $('employeeForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const editId = $('empEditId').value;
+    const empPin = $('empPassword').value.replace(/\D/g, '').trim();
+    if (empPin && empPin.length !== 6) {
+      showToast('Employee login PIN must be 6 digits (or leave blank to auto-generate).');
+      return;
+    }
     const payload = {
       name: $('empName').value.trim(),
       empCode: $('empCode').value.trim(),
       phone: $('empPhone').value.trim(),
-      password: $('empPassword').value.trim(),
+      pin: empPin,
+      password: empPin,
       address: $('empAddress').value.trim(),
       lat: Number($('empLat').value),
       lng: Number($('empLng').value),
@@ -797,8 +860,9 @@
         });
         const idx = state.employees.findIndex((x) => x.id === editId);
         if (idx !== -1) state.employees[idx] = res.employee;
-        showToast('Employee updated');
+        showToast(empPin ? 'Employee updated & new PIN saved' : 'Employee updated');
         closeEmployeeModal();
+        if (res.generatedCredentials) showGeneratedCreds(res.generatedCredentials);
       } else {
         const res = await api('/api/employees', {
           method: 'POST',
@@ -1338,7 +1402,7 @@
           <div class="emp-meta">${emp.empCode ? escapeHtml(emp.empCode) + ' • ' : ''}${emp.lat.toFixed(4)}, ${emp.lng.toFixed(4)}</div>
         </div>
         <div class="emp-actions">
-          <button type="button" class="icon-action reset-pwd-btn" aria-label="Reset Employee Password" title="Reset Password">
+          <button type="button" class="icon-action reset-pwd-btn" aria-label="Reset 6-Digit Login PIN" title="Reset 6-Digit Login PIN">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
           </button>
           <button type="button" class="icon-action locate-btn" aria-label="Locate on Map" title="Locate on Map">
