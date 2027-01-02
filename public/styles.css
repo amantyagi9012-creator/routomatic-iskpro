@@ -15,8 +15,8 @@
   --border-strong: rgba(100, 116, 139, 0.35);
   --text: #1e293b;
   --text-muted: #526075;
-  --primary: #e05a32;
-  --primary-hover: #ee7a69;
+  --primary: #2563eb;
+  --primary-hover: #3b82f6;
   --primary-ink: #ffffff;
   --cyan-glow: #58b9f8;
   --excel: #5fcc89;
@@ -2377,18 +2377,18 @@ input:focus, select:focus {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, var(--isk-coral), var(--isk-peach)) !important;
+  background: linear-gradient(135deg, #2563eb, var(--isk-sky)) !important;
   color: #ffffff !important;
-  box-shadow: 5px 6px 14px rgba(224, 90, 50, 0.35), -4px -4px 10px #ffffff !important;
+  box-shadow: 5px 6px 14px rgba(37, 99, 235, 0.35), -4px -4px 10px #ffffff !important;
 }
 
 .mode-btn.active, .layer-btn.active {
-  background: linear-gradient(135deg, var(--isk-coral), var(--isk-peach)) !important;
+  background: linear-gradient(135deg, #2563eb, var(--isk-sky)) !important;
   color: #ffffff !important;
 }
 
 .summary-stat:nth-child(1) {
-  background: linear-gradient(135deg, var(--isk-coral), var(--isk-peach)) !important;
+  background: linear-gradient(135deg, #2563eb, var(--isk-sky)) !important;
 }
 .summary-stat:nth-child(2) {
   background: linear-gradient(135deg, var(--isk-sky), #2563eb) !important;
