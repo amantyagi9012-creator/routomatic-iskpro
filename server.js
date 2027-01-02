@@ -399,6 +399,132 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  // Open-Source GitHub GPS Trackers: OwnTracks & Traccar Client (OsmAnd)
+  if (urlPath === '/api/gps/owntracks' && req.method === 'POST') {
+    try {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      const body = await readBody(req);
+      if (body._type && body._type !== 'location') {
+        return sendJson(res, 200, []);
+      }
+      const empCode = (u.searchParams.get('emp') || body.tid || '').trim();
+      const lat = Number(body.lat);
+      const lng = Number(body.lon);
+      const speedKmh = Number.isFinite(Number(body.vel)) ? Math.round(Number(body.vel)) : 0;
+      const battery = Number.isFinite(Number(body.batt)) ? Number(body.batt) : null;
+      if (empCode && Number.isFinite(lat) && Number.isFinite(lng)) {
+        const store = loadStore();
+        const emp = store.employees.find((e) => (e.empCode || '').toLowerCase() === empCode.toLowerCase());
+        if (emp) {
+          let trip = store.trips.find((t) => t.employeeId === emp.id && t.status === 'active');
+          if (!trip) {
+            trip = {
+              id: crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(8).toString('hex'),
+              employeeId: emp.id,
+              empCode: emp.empCode,
+              empName: emp.name,
+              phone: emp.phone,
+              mode: 'pickup',
+              scheduledPickupTime: emp.pickupTime || '18:15',
+              scheduledDropoffTime: emp.dropoffTime || '06:30',
+              pickupLocation: emp.address,
+              dropoffLocation: store.company.address,
+              startLat: lat,
+              startLng: lng,
+              currentLat: lat,
+              currentLng: lng,
+              trail: [[lat, lng]],
+              speedKmh,
+              battery,
+              gpsSource: 'owntracks',
+              startTime: new Date().toISOString(),
+              lastPingAt: new Date().toISOString(),
+              endTime: null,
+              durationMin: null,
+              status: 'active',
+              sosTriggered: false
+            };
+            store.trips.unshift(trip);
+          } else {
+            trip.currentLat = lat;
+            trip.currentLng = lng;
+            trip.speedKmh = speedKmh;
+            if (battery !== null) trip.battery = battery;
+            trip.gpsSource = 'owntracks';
+            trip.lastPingAt = new Date().toISOString();
+            trip.trail = Array.isArray(trip.trail) ? trip.trail : [];
+            trip.trail.push([lat, lng]);
+            if (trip.trail.length > 200) trip.trail = trip.trail.slice(-200);
+          }
+          saveStore(store);
+        }
+      }
+      return sendJson(res, 200, []);
+    } catch {
+      return sendJson(res, 200, []);
+    }
+  }
+
+  if (urlPath === '/api/gps/traccar' && (req.method === 'GET' || req.method === 'POST')) {
+    try {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      const empCode = (u.searchParams.get('id') || u.searchParams.get('emp') || '').trim();
+      const lat = Number(u.searchParams.get('lat'));
+      const lng = Number(u.searchParams.get('lon'));
+      const speedKmh = Number.isFinite(Number(u.searchParams.get('speed')))
+        ? Math.round(Number(u.searchParams.get('speed')) * 1.852)
+        : 0;
+      if (empCode && Number.isFinite(lat) && Number.isFinite(lng)) {
+        const store = loadStore();
+        const emp = store.employees.find((e) => (e.empCode || '').toLowerCase() === empCode.toLowerCase());
+        if (emp) {
+          let trip = store.trips.find((t) => t.employeeId === emp.id && t.status === 'active');
+          if (!trip) {
+            trip = {
+              id: crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(8).toString('hex'),
+              employeeId: emp.id,
+              empCode: emp.empCode,
+              empName: emp.name,
+              phone: emp.phone,
+              mode: 'pickup',
+              scheduledPickupTime: emp.pickupTime || '18:15',
+              scheduledDropoffTime: emp.dropoffTime || '06:30',
+              pickupLocation: emp.address,
+              dropoffLocation: store.company.address,
+              startLat: lat,
+              startLng: lng,
+              currentLat: lat,
+              currentLng: lng,
+              trail: [[lat, lng]],
+              speedKmh,
+              gpsSource: 'traccar',
+              startTime: new Date().toISOString(),
+              lastPingAt: new Date().toISOString(),
+              endTime: null,
+              durationMin: null,
+              status: 'active',
+              sosTriggered: false
+            };
+            store.trips.unshift(trip);
+          } else {
+            trip.currentLat = lat;
+            trip.currentLng = lng;
+            trip.speedKmh = speedKmh;
+            trip.gpsSource = 'traccar';
+            trip.lastPingAt = new Date().toISOString();
+            trip.trail = Array.isArray(trip.trail) ? trip.trail : [];
+            trip.trail.push([lat, lng]);
+            if (trip.trail.length > 200) trip.trail = trip.trail.slice(-200);
+          }
+          saveStore(store);
+        }
+      }
+      return sendJson(res, 200, { ok: true });
+    } catch {
+      return sendJson(res, 200, { ok: true });
+    }
+  }
+
   // API routes
   if (urlPath.startsWith('/api/')) {
     try {
@@ -609,7 +735,11 @@ const server = http.createServer(async (req, res) => {
           startLng: lng,
           currentLat: lat,
           currentLng: lng,
+          trail: [[lat, lng]],
+          speedKmh: Number.isFinite(Number(body.speedKmh)) ? Number(body.speedKmh) : 0,
+          gpsSource: 'routomatic-app',
           startTime: new Date().toISOString(),
+          lastPingAt: new Date().toISOString(),
           endTime: null,
           durationMin: null,
           status: 'active',
@@ -630,8 +760,14 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 403, { ok: false, error: 'Forbidden' });
         }
         if (Number.isFinite(Number(body.lat)) && Number.isFinite(Number(body.lng))) {
-          trip.currentLat = Number(body.lat);
-          trip.currentLng = Number(body.lng);
+          const nLat = Number(body.lat);
+          const nLng = Number(body.lng);
+          trip.currentLat = nLat;
+          trip.currentLng = nLng;
+          if (Number.isFinite(Number(body.speedKmh))) trip.speedKmh = Number(body.speedKmh);
+          trip.trail = Array.isArray(trip.trail) ? trip.trail : [];
+          trip.trail.push([nLat, nLng]);
+          if (trip.trail.length > 200) trip.trail = trip.trail.slice(-200);
           trip.lastPingAt = new Date().toISOString();
           saveStore(store);
         }
