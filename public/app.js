@@ -98,6 +98,46 @@
     }
   }
 
+  function initIosSupport() {
+    const ua = navigator.userAgent || '';
+    const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    const banner = $('iosInstallBanner');
+    if (banner && isIos && !isStandalone && !localStorage.getItem('routomatic_ios_tip_dismissed')) {
+      banner.classList.remove('hidden');
+    }
+    if ($('iosInstallDismissBtn')) {
+      $('iosInstallDismissBtn').addEventListener('click', () => {
+        if (banner) banner.classList.add('hidden');
+        localStorage.setItem('routomatic_ios_tip_dismissed', '1');
+      });
+    }
+  }
+  initIosSupport();
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.role === 'employee') {
+      const activeTrip = (state.myTrips || []).find((t) => t.status === 'active');
+      if (activeTrip && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { latitude, longitude, speed } = pos.coords;
+            const kmh = speed ? Math.round(speed * 3.6) : 0;
+            api('/api/trips/location', {
+              method: 'POST',
+              body: JSON.stringify({ tripId: activeTrip.id, lat: latitude, lng: longitude, speedKmh: kmh })
+            }).catch(() => {});
+          },
+          () => {},
+          { enableHighAccuracy: true, maximumAge: 3000, timeout: 8000 }
+        );
+      }
+      if (activeTrip && navigator.wakeLock && !empWakeLock) {
+        navigator.wakeLock.request('screen').then((wl) => { empWakeLock = wl; }).catch(() => {});
+      }
+    }
+  });
+
   async function initAuth() {
     if (!state.token) {
       $('loginScreen').classList.remove('hidden');
@@ -182,6 +222,10 @@
     hint.textContent = pinVal.length === 6 ? 'All six rings in line' : `${pinVal.length} of 6 rings in line`;
     $('unlockBtn').classList.toggle('ready', pinVal.length === 6);
   }
+
+  $('neuPinWrap').addEventListener('click', () => {
+    $('pinInput').focus();
+  });
 
   $('pinInput').addEventListener('input', (e) => {
     const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
