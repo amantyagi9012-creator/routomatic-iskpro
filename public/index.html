@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="description" content="Routomatic ISKPRO — Night Shift Pick & Drop Route Planner for ISKPRO Private Limited with 5-Seater & 7-Seater Cab Optimization, Live Google Maps Traffic, 5-Min Auto ETA & Excel Reports." />
-  <meta name="theme-color" content="#041236" />
+  <meta name="theme-color" content="#e6e9ef" />
   <meta property="og:title" content="Routomatic ISKPRO — Fleet Command Center" />
   <meta property="og:description" content="Night Shift 5-Seater & 7-Seater Pick & Drop Route Planner with Live Google Maps Traffic & Excel Reports." />
   <meta property="og:type" content="website" />
@@ -15,43 +15,96 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=20" />
+  <link rel="stylesheet" href="styles.css?v=21" />
 </head>
 <body>
-  <!-- Single Admin Login Screen -->
+  <!-- 3D Neumorphic Soft UI Login Screen -->
   <div id="loginScreen" class="login-overlay">
-    <div class="login-bg-grid"></div>
-    <div class="login-card">
-      <div class="login-hero-logo">
-        <div class="logo-5d-stage">
-          <div class="logo-5d-ring"></div>
-          <img src="https://www.iskpro.com/wp-content/themes/iskstudio/app/images/iskstudio-logo.svg" onerror="this.src='/iskpro-logo.svg'" alt="ISKPRO Official Logo" class="iskpro-hero-img logo-5d" />
+    <div class="neu-login-card" id="neuLoginCard">
+      <!-- Left: 3D Neumorphic Padlock with 6 Rotating Rings -->
+      <div class="neu-lock-pane">
+        <div class="neu-lock-wrap" id="neuLockWrap">
+          <svg class="neu-lock-svg" viewBox="0 0 220 260" aria-hidden="true">
+            <defs>
+              <linearGradient id="shackleGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#f8fafc"/>
+                <stop offset="50%" stop-color="#cbd5e1"/>
+                <stop offset="100%" stop-color="#94a3b8"/>
+              </linearGradient>
+              <linearGradient id="bodyGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#f3f5f8"/>
+                <stop offset="100%" stop-color="#dde2eb"/>
+              </linearGradient>
+            </defs>
+            <!-- Shackle -->
+            <g class="neu-shackle" id="neuShackle">
+              <path d="M62 110 V68 C62 36 158 36 158 68 V110" fill="none" stroke="url(#shackleGrad)" stroke-width="22" stroke-linecap="round"/>
+              <path d="M62 110 V68 C62 36 158 36 158 68 V110" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="5" stroke-linecap="round"/>
+            </g>
+            <!-- Padlock Body -->
+            <rect x="26" y="98" width="168" height="142" rx="44" fill="url(#bodyGrad)" stroke="#ffffff" stroke-width="2"/>
+            <!-- Recessed Dial Well -->
+            <circle cx="110" cy="169" r="56" fill="#e2e6ee" stroke="#ffffff" stroke-width="1.5"/>
+            <!-- 6 Concentric Rotating Rings -->
+            <g id="lockRings">
+              <circle class="lock-ring" data-ring="0" cx="110" cy="169" r="50" fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-dasharray="14 6"/>
+              <circle class="lock-ring" data-ring="1" cx="110" cy="169" r="43" fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-dasharray="12 5"/>
+              <circle class="lock-ring" data-ring="2" cx="110" cy="169" r="36" fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-dasharray="10 5"/>
+              <circle class="lock-ring" data-ring="3" cx="110" cy="169" r="29" fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-dasharray="9 4"/>
+              <circle class="lock-ring" data-ring="4" cx="110" cy="169" r="22" fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-dasharray="7 4"/>
+              <circle class="lock-ring" data-ring="5" cx="110" cy="169" r="15" fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-dasharray="5 3"/>
+            </g>
+            <!-- Lock Core (Keyhole -> Emerald Checkmark) -->
+            <g class="neu-core" id="neuCore">
+              <circle cx="110" cy="169" r="13" fill="#dc2626" class="core-bg"/>
+              <path class="core-keyhole" d="M110 163 a3 3 0 1 1 0 6 l1.8 6 h-3.6 l1.8-6 z" fill="#ffffff"/>
+              <polyline class="core-check" points="103,169 108,174 118,164" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+          </svg>
         </div>
-        <div class="iskpro-hero-text">
-          <span class="hero-pill">ISKPRO PRIVATE LIMITED</span>
-          <h1>Routomatic ISKPRO</h1>
-          <p>Night Shift Fleet &amp; Route Command</p>
+        <div class="neu-lock-status" id="neuLockStatus">
+          <span class="status-dot"></span>
+          <span id="neuLockStatusText">Locked</span>
         </div>
       </div>
 
-      <!-- Password Login Form -->
-      <form id="loginForm" class="login-form">
-        <div class="form-group">
-          <label for="loginUsername">Admin or Employee ID</label>
-          <input type="text" id="loginUsername" placeholder="Enter ID (e.g. ISK-101) or Mobile" autocomplete="username" required />
-        </div>
-        <div class="form-group">
-          <label for="loginPassword">Password</label>
-          <div class="input-with-btn">
-            <input type="password" id="loginPassword" placeholder="Enter password" autocomplete="current-password" required />
-            <button type="button" id="togglePwdBtn" class="btn btn-secondary btn-sm" aria-label="Toggle password visibility" title="Show/Hide Password">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-            </button>
+      <!-- Right: Workspace ID + 6-Key Passcode PIN -->
+      <div class="neu-form-pane">
+        <div class="neu-brand-row">
+          <div class="logo-5d-stage small">
+            <img src="https://www.iskpro.com/wp-content/themes/iskstudio/app/images/iskstudio-logo.svg" onerror="this.src='/iskpro-logo.svg'" alt="ISKPRO" class="brand-logo-img logo-5d" />
+          </div>
+          <div>
+            <h1>Open Fleet Command</h1>
+            <p>Every digit turns one ring. Line up all six and it opens.</p>
           </div>
         </div>
-        <div id="loginError" class="error-banner hidden"></div>
-        <button type="submit" class="btn btn-primary btn-full btn-lg">Sign In to Fleet Command</button>
-      </form>
+
+        <form id="loginForm" class="neu-login-form">
+          <div class="neu-field-group">
+            <label for="loginUsername">Workspace / ID</label>
+            <input type="text" id="loginUsername" class="neu-input" value="admin" placeholder="admin or ISK-101" autocomplete="username" required />
+          </div>
+
+          <div class="neu-field-group">
+            <label for="pinInput">Passcode</label>
+            <div class="neu-pin-wrap" id="neuPinWrap">
+              <input type="password" id="pinInput" class="neu-pin-real" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="6-digit PIN" required />
+              <div class="neu-pin-keys" id="neuPinKeys">
+                <span class="neu-key"></span>
+                <span class="neu-key"></span>
+                <span class="neu-key"></span>
+                <span class="neu-key"></span>
+                <span class="neu-key"></span>
+                <span class="neu-key"></span>
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" id="unlockBtn" class="neu-unlock-btn">Unlock</button>
+          <div id="loginError" class="neu-pin-hint">0 of 6 rings in line</div>
+        </form>
+      </div>
     </div>
   </div>
 
@@ -615,19 +668,19 @@
         </section>
 
         <section class="settings-section">
-          <h3>🔐 Change Admin Password</h3>
+          <h3>Change Admin 6-Digit PIN</h3>
           <form id="passwordForm" class="stack-form">
             <div class="form-row-2">
               <div class="form-group">
-                <label for="currentPwd">Current Password</label>
-                <input type="password" id="currentPwd" required />
+                <label for="currentPwd">Current 6-Digit PIN</label>
+                <input type="password" id="currentPwd" maxlength="6" inputmode="numeric" required />
               </div>
               <div class="form-group">
-                <label for="newPwd">New Password</label>
-                <input type="password" id="newPwd" required minlength="4" />
+                <label for="newPwd">New 6-Digit PIN</label>
+                <input type="password" id="newPwd" maxlength="6" inputmode="numeric" required minlength="6" />
               </div>
             </div>
-            <button type="submit" class="btn btn-secondary btn-sm">Update Admin Password</button>
+            <button type="submit" class="btn btn-secondary btn-sm">Update Admin PIN</button>
           </form>
         </section>
       </div>
@@ -681,7 +734,7 @@
   <div id="printArea" class="print-only"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=21"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
