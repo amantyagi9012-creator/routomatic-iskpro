@@ -186,6 +186,9 @@
       }
       $('loginPinLabel').textContent = 'Admin 6-Digit PIN';
     }
+    if ($('empAppDownloadBox')) {
+      $('empAppDownloadBox').classList.toggle('hidden', loginMode !== 'employee');
+    }
     $('pinInput').value = '';
     $('neuLockWrap').classList.remove('unlocked', 'shake');
     $('neuLockStatus').classList.remove('open');
