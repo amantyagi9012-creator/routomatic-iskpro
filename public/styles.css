@@ -2497,6 +2497,49 @@ input:focus, select:focus {
   color: #2563eb;
 }
 
+.neu-apk-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.neu-apk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--bg);
+  color: #2563eb;
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: var(--neu-out);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.neu-apk-btn:hover {
+  transform: translateY(-1px);
+  color: #1d4ed8;
+}
+
+.neu-apk-btn:active {
+  box-shadow: var(--neu-in);
+  transform: translateY(0);
+}
+
+.neu-apk-note {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
 /* Print-only area */
 .print-only {
   display: none;
