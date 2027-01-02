@@ -32,7 +32,8 @@ const DEFAULT_DATA = {
   admin: {
     username: process.env.ADMIN_USERNAME || 'admin',
     mobile: process.env.ADMIN_MOBILE || '+91-8077483002',
-    passwordHash: hashPassword(process.env.ADMIN_PASSWORD || 'iskpro@2026')
+    pinHash: hashPassword(process.env.ADMIN_PIN || '901222'),
+    passwordHash: hashPassword(process.env.ADMIN_PIN || '901222')
   },
   company: {
     name: 'ISKPRO Private Limited',
@@ -68,12 +69,7 @@ function generateEmpCode(employees) {
 }
 
 function generateTempPassword() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-  let out = '';
-  for (let i = 0; i < 8; i++) {
-    out += chars[crypto.randomInt(0, chars.length)];
-  }
-  return out;
+  return String(crypto.randomInt(100000, 999999));
 }
 
 function sanitizeEmployee(emp) {
@@ -409,15 +405,17 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && urlPath === '/api/login') {
         const body = await readBody(req);
         const store = loadStore();
-        const identifier = String(body.username || body.mobile || '').trim();
-        const password = String(body.password || '');
+        const identifier = String(body.username || body.mobile || 'admin').trim() || 'admin';
+        const pin = String(body.pin || body.password || '').trim();
         const normId = normalizeMobile(identifier);
         const normAdminMobile = normalizeMobile(store.admin.mobile);
         const isAdminMatch =
           identifier.toLowerCase() === store.admin.username.toLowerCase() ||
+          identifier.toLowerCase() === 'iskpro' ||
           (normId.length === 10 && normId === normAdminMobile);
 
-        if (isAdminMatch && hashPassword(password) === store.admin.passwordHash) {
+        const adminPinHash = store.admin.pinHash || hashPassword(process.env.ADMIN_PIN || '901222');
+        if (isAdminMatch && hashPassword(pin) === adminPinHash) {
           const token = createSession(store.admin.username, 'admin', null);
           return sendJson(res, 200, {
             ok: true,
@@ -428,11 +426,11 @@ const server = http.createServer(async (req, res) => {
           });
         }
 
-        // Check Employee Portal credentials (by empCode or 10-digit phone)
+        // Check Employee Portal credentials (by empCode or 10-digit phone + 6-digit PIN)
         const emp = store.employees.find((e) => {
           const codeMatch = e.empCode && e.empCode.toLowerCase() === identifier.toLowerCase();
           const phoneMatch = normId.length === 10 && normalizeMobile(e.phone || '') === normId;
-          return (codeMatch || phoneMatch) && e.passwordHash && hashPassword(password) === e.passwordHash;
+          return (codeMatch || phoneMatch) && e.passwordHash && hashPassword(pin) === e.passwordHash;
         });
 
         if (emp) {
@@ -450,7 +448,7 @@ const server = http.createServer(async (req, res) => {
           });
         }
 
-        return sendJson(res, 401, { ok: false, error: 'Invalid ID or password' });
+        return sendJson(res, 401, { ok: false, error: 'Not yet, the rings are out of line' });
       }
 
       if (req.method === 'POST' && urlPath === '/api/logout') {
@@ -800,15 +798,17 @@ const server = http.createServer(async (req, res) => {
         if (session.role !== 'admin') return sendJson(res, 403, { ok: false, error: 'Admin access only' });
         const body = await readBody(req);
         const store = loadStore();
-        const currentPassword = String(body.currentPassword || '');
-        const newPassword = String(body.newPassword || '');
-        if (hashPassword(currentPassword) !== store.admin.passwordHash) {
-          return sendJson(res, 400, { ok: false, error: 'Current password is incorrect' });
+        const currentPin = String(body.currentPassword || '');
+        const newPin = String(body.newPassword || '').trim();
+        const activeHash = store.admin.pinHash || hashPassword(process.env.ADMIN_PIN || '901222');
+        if (hashPassword(currentPin) !== activeHash) {
+          return sendJson(res, 400, { ok: false, error: 'Current PIN is incorrect' });
         }
-        if (newPassword.length < 4) {
-          return sendJson(res, 400, { ok: false, error: 'New password must be at least 4 characters' });
+        if (!/^\d{6}$/.test(newPin)) {
+          return sendJson(res, 400, { ok: false, error: 'New PIN must be 6 digits' });
         }
-        store.admin.passwordHash = hashPassword(newPassword);
+        store.admin.pinHash = hashPassword(newPin);
+        store.admin.passwordHash = store.admin.pinHash;
         saveStore(store);
         return sendJson(res, 200, { ok: true });
       }
