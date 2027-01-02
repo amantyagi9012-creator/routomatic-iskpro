@@ -81,12 +81,6 @@
     return data;
   }
 
-  // --- Auth ---
-  $('togglePwdBtn').addEventListener('click', () => {
-    const pwd = $('loginPassword');
-    pwd.type = pwd.type === 'password' ? 'text' : 'password';
-  });
-
   function enterAuthenticatedShell() {
     $('loginScreen').classList.add('hidden');
     if (state.role === 'employee') {
@@ -123,26 +117,77 @@
     }
   }
 
+  // --- 3D Neumorphic 6-Ring PIN Auth ---
+  function updateLockVisuals(pinVal) {
+    const keys = $('neuPinKeys').querySelectorAll('.neu-key');
+    const rings = $('lockRings').querySelectorAll('.lock-ring');
+    for (let i = 0; i < 6; i++) {
+      const ch = pinVal[i] || '';
+      keys[i].textContent = ch ? '•' : '';
+      keys[i].classList.toggle('filled', Boolean(ch));
+      const deg = ch ? (parseInt(ch, 10) * 36 + i * 25) : 0;
+      rings[i].style.transform = `rotate(${deg}deg)`;
+      rings[i].classList.toggle('aligned', Boolean(ch));
+    }
+    const hint = $('loginError');
+    hint.className = 'neu-pin-hint';
+    hint.textContent = pinVal.length === 6 ? 'All six rings in line' : `${pinVal.length} of 6 rings in line`;
+    $('unlockBtn').classList.toggle('ready', pinVal.length === 6);
+  }
+
+  $('pinInput').addEventListener('input', (e) => {
+    const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+    e.target.value = digits;
+    $('neuLockWrap').classList.remove('unlocked', 'shake');
+    $('neuLockStatus').classList.remove('open');
+    $('neuLockStatusText').textContent = 'Locked';
+    $('unlockBtn').classList.remove('unlocked');
+    $('unlockBtn').textContent = 'Unlock';
+    updateLockVisuals(digits);
+    if (digits.length === 6) {
+      $('loginForm').requestSubmit();
+    }
+  });
+
   $('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const errEl = $('loginError');
-    errEl.classList.add('hidden');
+    const pin = $('pinInput').value.replace(/\D/g, '');
+    const hint = $('loginError');
+    if (pin.length < 6) {
+      $('neuLockWrap').classList.add('shake');
+      hint.className = 'neu-pin-hint err';
+      hint.textContent = 'Enter all 6 digits to unlock';
+      setTimeout(() => $('neuLockWrap').classList.remove('shake'), 450);
+      return;
+    }
     try {
       const data = await api('/api/login', {
         method: 'POST',
         body: JSON.stringify({
-          username: $('loginUsername').value.trim(),
-          password: $('loginPassword').value
+          username: $('loginUsername').value.trim() || 'admin',
+          pin
         })
       });
       state.token = data.token;
       localStorage.setItem('routomatic_token', data.token);
-      await loadAppState();
-      enterAuthenticatedShell();
-      showToast(state.role === 'employee' ? 'Welcome to Employee Portal' : 'Welcome to Routomatic ISKPRO');
+      $('neuLockWrap').classList.add('unlocked');
+      $('neuLockStatus').classList.add('open');
+      $('neuLockStatusText').textContent = 'Open';
+      $('unlockBtn').classList.add('unlocked');
+      $('unlockBtn').textContent = 'Welcome in';
+      hint.className = 'neu-pin-hint ok';
+      hint.textContent = 'Fleet Command is open';
+
+      setTimeout(async () => {
+        await loadAppState();
+        enterAuthenticatedShell();
+        showToast(state.role === 'employee' ? 'Welcome to Employee Portal' : 'Welcome to Routomatic ISKPRO');
+      }, 650);
     } catch (err) {
-      errEl.textContent = err.message;
-      errEl.classList.remove('hidden');
+      $('neuLockWrap').classList.add('shake');
+      hint.className = 'neu-pin-hint err';
+      hint.textContent = err.message || 'Not yet, the rings are out of line';
+      setTimeout(() => $('neuLockWrap').classList.remove('shake'), 450);
     }
   });
 
@@ -161,7 +206,13 @@
     $('appShell').classList.add('hidden');
     $('employeeShell').classList.add('hidden');
     $('loginScreen').classList.remove('hidden');
-    $('loginPassword').value = '';
+    $('pinInput').value = '';
+    $('neuLockWrap').classList.remove('unlocked', 'shake');
+    $('neuLockStatus').classList.remove('open');
+    $('neuLockStatusText').textContent = 'Locked';
+    $('unlockBtn').classList.remove('unlocked');
+    $('unlockBtn').textContent = 'Unlock';
+    updateLockVisuals('');
   }
 
   $('logoutBtn').addEventListener('click', handleLogout);
