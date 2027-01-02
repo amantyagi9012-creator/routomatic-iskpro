@@ -1,25 +1,31 @@
 :root {
-  --bg: #e6e9ef;
-  --surface: #e6e9ef;
-  --surface-2: #edf0f5;
-  --surface-3: #dce1ea;
+  --bg: #ebeff5;
+  --surface: #ebeff5;
+  --surface-2: #f3f6fa;
+  --surface-3: #e0e6f0;
   --neu-light: #ffffff;
-  --neu-dark: #c4c9d4;
+  --neu-dark: #c5ccd8;
+  --isk-coral: #e05a32;
+  --isk-peach: #ee7a69;
+  --isk-gold: #edc069;
+  --isk-mint: #5fcc89;
+  --isk-violet: #985df6;
+  --isk-sky: #58b9f8;
   --border: rgba(148, 163, 184, 0.25);
   --border-strong: rgba(100, 116, 139, 0.35);
   --text: #1e293b;
-  --text-muted: #64748b;
-  --primary: #16a34a;
-  --primary-hover: #15803d;
+  --text-muted: #526075;
+  --primary: #e05a32;
+  --primary-hover: #ee7a69;
   --primary-ink: #ffffff;
-  --cyan-glow: #0ea5e9;
-  --excel: #16a34a;
+  --cyan-glow: #58b9f8;
+  --excel: #5fcc89;
   --danger: #dc2626;
-  --warning: #d97706;
-  --radius: 20px;
-  --neu-out: 7px 7px 16px var(--neu-dark), -7px -7px 16px var(--neu-light);
-  --neu-in: inset 5px 5px 10px var(--neu-dark), inset -5px -5px 10px var(--neu-light);
-  --shadow: 10px 10px 24px var(--neu-dark), -10px -10px 24px var(--neu-light);
+  --warning: #edc069;
+  --radius: 22px;
+  --neu-out: 8px 8px 18px var(--neu-dark), -8px -8px 18px var(--neu-light), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --neu-in: inset 5px 5px 11px var(--neu-dark), inset -5px -5px 11px var(--neu-light);
+  --shadow: 14px 14px 30px var(--neu-dark), -14px -14px 30px var(--neu-light);
 }
 
 * {
@@ -2260,6 +2266,146 @@ input:focus, select:focus {
   color: var(--text);
   border: 1px solid rgba(255, 255, 255, 0.7);
   box-shadow: var(--neu-out);
+}
+
+/* 6 Concentric Padlock Rings in Official ISKPRO Logo Colors */
+.lock-ring[data-ring="0"].aligned { stroke: var(--isk-coral); }
+.lock-ring[data-ring="1"].aligned { stroke: var(--isk-gold); }
+.lock-ring[data-ring="2"].aligned { stroke: var(--isk-mint); }
+.lock-ring[data-ring="3"].aligned { stroke: var(--isk-sky); }
+.lock-ring[data-ring="4"].aligned { stroke: var(--isk-violet); }
+.lock-ring[data-ring="5"].aligned { stroke: var(--isk-peach); }
+
+/* 8D ISKPRO Logo Stage & Page-Load Entrance */
+.logo-8d-stage {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  perspective: 1100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.logo-8d-stage.small {
+  width: 46px;
+  height: 46px;
+  perspective: 800px;
+}
+
+.logo-8d-aura {
+  position: absolute;
+  inset: -6px;
+  border-radius: 20px;
+  background: conic-gradient(from 0deg, #e05a32, #edc069, #5fcc89, #58b9f8, #985df6, #ee7a69, #e05a32);
+  opacity: 0.45;
+  filter: blur(10px);
+  animation: spin8dAura 7s linear infinite;
+}
+
+.logo-8d-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 18px;
+  border: 2px solid transparent;
+  background: linear-gradient(135deg, #e05a32, #58b9f8, #985df6) border-box;
+  -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: spin8dAura 4s linear infinite reverse;
+}
+
+.logo-8d {
+  position: relative;
+  z-index: 2;
+  width: 54px;
+  height: 54px;
+  padding: 6px;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 6px 8px 18px rgba(148, 163, 184, 0.55), -4px -4px 12px #ffffff;
+  transform-style: preserve-3d;
+  animation: logo8dEntrance 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards,
+             logo8dOrbit 8s 1.2s ease-in-out infinite;
+  cursor: pointer;
+}
+
+.logo-8d-stage.small .logo-8d {
+  width: 40px;
+  height: 40px;
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.logo-8d-stage:hover .logo-8d {
+  animation: logo8dSpin 1.6s ease-in-out infinite;
+}
+
+@keyframes logo8dEntrance {
+  0%   { opacity: 0; transform: scale(0.35) rotateX(65deg) rotateY(-180deg) rotateZ(-25deg); }
+  65%  { opacity: 1; transform: scale(1.1) rotateX(-10deg) rotateY(15deg) rotateZ(5deg); }
+  100% { opacity: 1; transform: scale(1) rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+}
+
+@keyframes logo8dOrbit {
+  0%   { transform: rotateY(-16deg) rotateX(8deg) rotateZ(-2deg) translateY(0px); }
+  25%  { transform: rotateY(16deg) rotateX(-8deg) rotateZ(2deg) translateY(-3px); }
+  50%  { transform: rotateY(20deg) rotateX(10deg) rotateZ(0deg) translateY(0px); }
+  75%  { transform: rotateY(-14deg) rotateX(-10deg) rotateZ(-2deg) translateY(-2px); }
+  100% { transform: rotateY(-16deg) rotateX(8deg) rotateZ(-2deg) translateY(0px); }
+}
+
+@keyframes logo8dSpin {
+  0%   { transform: rotateY(0deg) rotateX(14deg) scale(1.08); }
+  50%  { transform: rotateY(180deg) rotateX(-14deg) scale(1.12); }
+  100% { transform: rotateY(360deg) rotateX(14deg) scale(1.08); }
+}
+
+@keyframes spin8dAura {
+  to { transform: rotate(360deg); }
+}
+
+/* 8D Depth Lift on Inner Website Cards & Buttons */
+.panel-card, .emp-item, .route-card, .combined-report-box, .emp-card-glass, .neu-login-card {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+}
+
+.route-card:hover, .emp-item:hover {
+  transform: translateY(-2px) scale(1.005);
+  box-shadow: 11px 13px 24px var(--neu-dark), -9px -9px 20px var(--neu-light), inset 0 1px 0 #ffffff !important;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--isk-coral), var(--isk-peach)) !important;
+  color: #ffffff !important;
+  box-shadow: 5px 6px 14px rgba(224, 90, 50, 0.35), -4px -4px 10px #ffffff !important;
+}
+
+.mode-btn.active, .layer-btn.active {
+  background: linear-gradient(135deg, var(--isk-coral), var(--isk-peach)) !important;
+  color: #ffffff !important;
+}
+
+.summary-stat:nth-child(1) {
+  background: linear-gradient(135deg, var(--isk-coral), var(--isk-peach)) !important;
+}
+.summary-stat:nth-child(2) {
+  background: linear-gradient(135deg, var(--isk-sky), #2563eb) !important;
+}
+.summary-stat:nth-child(3) {
+  background: linear-gradient(135deg, var(--isk-violet), #7c3aed) !important;
+}
+.summary-stat:nth-child(4) {
+  background: linear-gradient(135deg, var(--isk-mint), #16a34a) !important;
+}
+.summary-stat:nth-child(4) .val,
+.summary-stat:nth-child(4) .subval,
+.summary-stat:nth-child(4) .lbl,
+.summary-stat:nth-child(3) .val,
+.summary-stat:nth-child(3) .subval,
+.summary-stat:nth-child(3) .lbl {
+  color: #ffffff !important;
 }
 
 /* Print-only area */
